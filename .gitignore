@@ -1,0 +1,19 @@
+# macOS
+.DS_Store
+._*
+
+# Build output
+*.app
+*.zip
+build/
+.build/
+DerivedData/
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# Editors
+.vscode/
+.idea/
+*.swp
