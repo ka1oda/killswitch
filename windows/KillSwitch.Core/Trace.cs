@@ -5,7 +5,9 @@ using System.Text.Json;
 
 namespace KillSwitch.Core;
 
-public sealed record TraceResult(string? Ip, string? Country, string Detail);
+/// <summary>Ip is the IPv4 exit; when the site was reached over IPv6, Ip is null and IPv6 holds the address
+/// (Country is still filled from Cloudflare's loc=).</summary>
+public sealed record TraceResult(string? Ip, string? Country, string Detail, string? IPv6 = null);
 
 /// <summary>Cloudflare's /cdn-cgi/trace: the client IP and its country in one reply.
 /// Requests go through the Windows system proxy when one is set — the same path the apps take.</summary>
@@ -53,8 +55,11 @@ public static class Trace
         var raw = Value("ip");
         if (raw == null) return new(null, null, "missing trace IP");
         var ip = Net.ValidIPv4(raw);
-        if (ip == null) return new(null, null, raw.Contains(':') ? "IPv6 " + raw : "invalid trace IP");
         var country = AllowList.CountryCode(Value("loc"));
+        if (ip == null)
+            return raw.Contains(':') && IPAddress.TryParse(raw, out _)
+                ? new(null, country, "IPv6 " + raw + (country != null ? " loc=" + country : ""), raw)
+                : new(null, null, "invalid trace IP");
         return new(ip, country, ip + (country != null ? " loc=" + country : ""));
     }
 }
@@ -140,7 +145,7 @@ public sealed record AIService(string Name, string[] Match, string[] Hosts)
         foreach (var host in Hosts)
         {
             var result = await Trace.FetchAsync(new Uri($"https://{host}/cdn-cgi/trace?ks={Guid.NewGuid():N}"), host, timeout, token);
-            if (result.Ip != null) return (host, result);
+            if (result.Ip != null || result.IPv6 != null) return (host, result);
             failures.Add(host + ": " + result.Detail);
         }
         return (Hosts.FirstOrDefault() ?? "none", new TraceResult(null, null, failures.Count == 0 ? "no service endpoint" : string.Join("; ", failures)));

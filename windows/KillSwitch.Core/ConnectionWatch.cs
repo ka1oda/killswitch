@@ -71,7 +71,20 @@ public sealed class ConnectionWatch
     /// <summary>Network changed: skip the current pause and check again at once.</summary>
     public void Wake()
     {
-        lock (gate) wake?.Cancel();
+        lock (gate)
+        {
+            // Old answers from services describe the previous route: ask them again at once.
+            foreach (var state in serviceStates.Values) { state.Verdict = null; state.CheckedAt = null; }
+            wake?.Cancel();
+        }
+    }
+
+    /// <summary>The route has just changed (VPN connected or dropped): pause until a fresh check passes,
+    /// so nothing slips out while the new route is being checked.</summary>
+    public void NetworkChanged()
+    {
+        VerdictChanged?.Invoke(new Verdict(false, "probe_pending", "network_changed"));
+        Wake();
     }
 
     public async Task RunAsync(CancellationToken stop)
@@ -192,6 +205,11 @@ public sealed class ConnectionWatch
                     {
                         if (country == null && rules.NeedsCountry(result.Ip)) country = await geo.CountryAsync(result.Ip, stop);
                         verdict = rules.Allows(result.Ip, country);
+                    }
+                    else if (result.IPv6 != null && country != null && rules.Countries.Count > 0)
+                    {
+                        // Reached over IPv6: only a country rule can judge it.
+                        verdict = rules.Countries.Contains(country);
                     }
                     var seen = $"{service.Name} {host} {result.Detail}";
                     bool changed;

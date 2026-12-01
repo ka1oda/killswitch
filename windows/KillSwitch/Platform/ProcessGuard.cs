@@ -1,20 +1,32 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace KillSwitch.Platform;
 
 /// <summary>A selected app: every process whose executable lives in the app folder,
 /// or exactly this executable when the folder is too broad (Downloads, Program Files root…).</summary>
-public sealed record AppTarget(string Executable, string? Folder)
+public sealed record AppTarget(string Executable, string? Folder, Regex? Package = null)
 {
     public static AppTarget For(string exe)
     {
         var full = Path.GetFullPath(exe);
+        // Microsoft Store apps live in a folder named after the version
+        // (WindowsApps\Claude_4.16336.0.0_x64__pzs8sxrjxfjjc\…), which changes with every update.
+        // Match the package by name, architecture and publisher, whatever the version.
+        var store = Regex.Match(full, @"^(?<root>.*\\WindowsApps)\\(?<name>[^\\_]+)_[^\\_]+_(?<arch>[^\\_]*)__(?<publisher>[^\\_]+)\\", RegexOptions.IgnoreCase);
+        if (store.Success)
+        {
+            var pattern = "^" + Regex.Escape(store.Groups["root"].Value) + @"\\" + Regex.Escape(store.Groups["name"].Value)
+                          + @"_[^\\_]+_" + Regex.Escape(store.Groups["arch"].Value) + "__" + Regex.Escape(store.Groups["publisher"].Value) + @"\\";
+            return new AppTarget(full, null, new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+        }
         var dir = Path.GetDirectoryName(full);
         return new AppTarget(full, dir != null && !Guard.IsBroadFolder(dir) ? dir.TrimEnd('\\') + "\\" : null);
     }
 
-    public bool Matches(string path) => Folder != null
-        ? path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase)
+    public bool Matches(string path) =>
+        Package != null ? Package.IsMatch(path)
+        : Folder != null ? path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase)
         : string.Equals(path, Executable, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -101,7 +113,7 @@ public sealed class Guard
 
             var roots = all.Where(p => p.Path != null && targets.Any(t => t.Matches(p.Path!))).ToList();
             var wanted = Descendants(roots, children);
-            var newly = new List<string>();
+            var newly = new List<ProcessInfo>();
             var failures = new List<string>();
             foreach (var p in wanted.Values)
             {
@@ -111,11 +123,16 @@ public sealed class Guard
                 if (Native.SetSuspended(p.Pid, p.Created, true, out var error))
                 {
                     paused[p.Pid] = (p.Created, p.Name);
-                    newly.Add($"{p.Name}:{p.Pid}" + (roots.Any(r => r.Pid == p.Pid) ? "" : "(child)"));
+                    newly.Add(p);
                 }
                 else failures.Add($"{p.Name}:{p.Pid} {error}");
             }
-            if (newly.Count > 0) { SaveJournal(); Log?.Invoke($"guard paused count={newly.Count} processes=[{string.Join(" ", newly)}]"); }
+            if (newly.Count > 0)
+            {
+                SaveJournal();
+                var childCount = newly.Count(n => !roots.Any(r => r.Pid == n.Pid));
+                Log?.Invoke($"guard paused count={newly.Count} children={childCount} processes=[{Summary(newly.Select(n => n.Name))}]");
+            }
             if (failures.Count > 0) Log?.Invoke($"guard pause_failed [{string.Join("; ", failures)}]");
         }
     }
@@ -128,13 +145,18 @@ public sealed class Guard
             if (paused.Count == 0) return 0;
             var resumed = new List<string>();
             foreach (var (pid, info) in paused)
-                if (Native.SetSuspended(pid, info.Created, false, out _)) resumed.Add($"{info.Name}:{pid}");
+                if (Native.SetSuspended(pid, info.Created, false, out _)) resumed.Add(info.Name);
             paused.Clear();
             SaveJournal();
-            Log?.Invoke($"guard resumed count={resumed.Count} processes=[{string.Join(" ", resumed)}]");
+            Log?.Invoke($"guard resumed count={resumed.Count} processes=[{Summary(resumed)}]");
             return resumed.Count;
         }
     }
+
+    /// <summary>"ChatGPT.exe×14 codex.exe×2 node.exe" — one entry per executable name.</summary>
+    static string Summary(IEnumerable<string> names) =>
+        string.Join(" ", names.GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count())
+            .Select(g => g.Count() > 1 ? $"{g.Key}×{g.Count()}" : g.Key));
 
     static Dictionary<int, ProcessInfo> Descendants(IEnumerable<ProcessInfo> roots, Dictionary<int, List<ProcessInfo>> children)
     {

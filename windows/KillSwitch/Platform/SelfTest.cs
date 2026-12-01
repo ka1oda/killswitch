@@ -11,6 +11,9 @@ static class SelfTest
         var report = new List<string>();
         var ok = true;
         void Check(bool condition, string what) { report.Add((condition ? "PASS " : "FAIL ") + what); ok &= condition; }
+        var store = AppTarget.For(@"C:\Program Files\WindowsApps\Claude_4.16336.0.0_x64__pzs8sxrjxfjjc\app\claude.exe");
+        Check(store.Matches(@"C:\Program Files\WindowsApps\Claude_4.20000.0.0_x64__pzs8sxrjxfjjc\app\claude.exe"), "Store app matches after an update");
+        Check(!store.Matches(@"C:\Program Files\WindowsApps\ClaudeX_1.0.0.0_x64__pzs8sxrjxfjjc\app\claude.exe"), "Store app does not match another package");
         var folder = Path.Combine(Path.GetTempPath(), "KillSwitchSelfTest");
         Process? child = null;
         try
