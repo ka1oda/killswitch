@@ -82,6 +82,24 @@ jobs:
           dotnet publish windows/KillSwitch/KillSwitch.csproj -c Release -r win-x64 -o out --nologo
           ls -la out
 
+      - name: Self-test (pause and resume a process tree)
+        run: |
+          out/KillSwitch.exe --selftest & pid=$!
+          wait $pid; code=$?
+          cat "$LOCALAPPDATA/KillSwitch/selftest.txt" || true
+          exit $code
+
+      - name: Smoke test (app starts and stays up)
+        run: |
+          out/KillSwitch.exe --background &
+          sleep 12
+          tasklist //FI "IMAGENAME eq KillSwitch.exe" | tee tasks.txt
+          cat "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log" || true
+          grep -q KillSwitch.exe tasks.txt || { echo "::error::Kill Switch exited during startup"; exit 1; }
+          grep -q app_started "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log"
+          ! grep -q "crash " "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log"
+          taskkill //F //IM KillSwitch.exe || true
+
       - name: Upload test build
         uses: actions/upload-artifact@v4
         with:

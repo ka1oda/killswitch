@@ -21,6 +21,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         if (e.Args.Length > 0 && e.Args[0] == "--watchdog") { Shutdown(Watchdog.Run(e.Args)); return; }
+        if (e.Args.Length > 0 && e.Args[0] == "--selftest") { Shutdown(SelfTest.Run()); return; }
 
         single = new Mutex(true, InstanceName, out var first);
         showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceName + "-show");
