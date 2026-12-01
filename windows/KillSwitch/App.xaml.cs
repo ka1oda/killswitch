@@ -75,7 +75,7 @@ public partial class App : Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(Protection.Running ? "Выключить защиту" : "Включить защиту", null, (_, _) => ToggleProtection());
         menu.Items.Add("Открыть " + Title, null, (_, _) => ShowWindow());
-        menu.Items.Add("Настройки…", null, (_, _) => { ShowWindow(); window?.ShowPage(MainWindow.Page.Settings); });
+        menu.Items.Add("Настройки…", null, (_, _) => { ShowWindow(); window?.ShowPage(KillSwitch.MainWindow.Page.Settings); });
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Выйти", null, (_, _) => Quit());
     }

@@ -10,6 +10,7 @@ using System.Windows.Media.Effects;
 using KillSwitch.Core;
 using KillSwitch.Platform;
 using Microsoft.Win32;
+using Trace = KillSwitch.Core.Trace;
 
 namespace KillSwitch;
 

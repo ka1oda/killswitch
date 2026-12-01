@@ -13,7 +13,7 @@ public sealed record InstalledApp(string Name, string Executable)
 /// <summary>Apps from the Start menu (all users and the current user): shortcuts resolved to their .exe.</summary>
 static class InstalledApps
 {
-    static readonly string[] Skip = { "uninstall", "unins0", "setup", "update.exe", "readme", "help", "license", "crashpad" };
+    static readonly string[] Noise = { "uninstall", "unins0", "setup", "update.exe", "readme", "help", "license", "crashpad" };
 
     public static List<InstalledApp> Load()
     {
@@ -39,7 +39,7 @@ static class InstalledApps
                         string target = shell.CreateShortcut(link).TargetPath;
                         if (string.IsNullOrEmpty(target) || !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(target)) continue;
                         var lower = (Path.GetFileName(target) + " " + Path.GetFileNameWithoutExtension(link)).ToLowerInvariant();
-                        if (Skip.Any(s => lower.Contains(s))) continue;
+                        if (Noise.Any(n => lower.Contains(n))) continue;
                         if (target.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase)) continue;
                         var name = Path.GetFileNameWithoutExtension(link);
                         if (!found.ContainsKey(target)) found[target] = new InstalledApp(name, target);
