@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       # Репозиторий в формате SHA-256: actions/checkout его пока не умеет, забираем код вручную.
@@ -26,6 +26,13 @@ jobs:
           git fetch -q --depth=1 origin "${{ github.ref }}"
           git checkout -q FETCH_HEAD
           git log -1 --format='%h %s'
+
+      - name: Xcode 26 (нужен SDK macOS 26 для Liquid Glass)
+        run: |
+          xc=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$xc" ] || { echo "::error::На раннере нет Xcode 26"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$xc"
+          echo "Выбран $xc"
 
       - name: Версия инструментов
         run: |
