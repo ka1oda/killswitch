@@ -142,6 +142,8 @@ jobs:
           2. Run it. No installation is needed; you can keep the file anywhere.
           3. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
 
+          The Windows version is new. If something does not work, please open an [issue](https://github.com/${{ github.repository }}/issues) and attach the log (Log → Copy log).
+
           Kill Switch is free and its builds are not signed with a paid certificate, which is why the extra step is needed. See the [README](https://github.com/${{ github.repository }}#installation) for details.
 
           SHA-256 checksums are in **SHA256.txt**.
