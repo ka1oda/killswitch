@@ -4,107 +4,109 @@
 
 # Kill Switch
 
-**Приостанавливает выбранные приложения при отключении VPN и возобновляет их работу с того же места, когда соединение восстанавливается.**
+**Pauses selected apps the moment your VPN drops and resumes them exactly where they left off once the connection is back.**
 
-[![Скачать](https://img.shields.io/github/v/release/ka1oda/killswitch?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&style=for-the-badge&color=a1f5bf&labelColor=0e1613)](https://github.com/ka1oda/killswitch/releases/latest)
+[![Download](https://img.shields.io/github/v/release/ka1oda/killswitch?label=download&style=for-the-badge&color=a1f5bf&labelColor=0e1613)](https://github.com/ka1oda/killswitch/releases/latest)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-a1f5bf?style=for-the-badge&labelColor=0e1613)
-![Apple Silicon и Intel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-a1f5bf?style=for-the-badge&labelColor=0e1613)
+![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-a1f5bf?style=for-the-badge&labelColor=0e1613)
 [![MIT](https://img.shields.io/badge/license-MIT-a1f5bf?style=for-the-badge&labelColor=0e1613)](LICENSE)
 
-Бесплатно · Открытый исходный код · Без пароля администратора · Без учётных записей и телеметрии
+Free · Open source · No admin password · No accounts, no telemetry
 
-<!-- Скриншот главного экрана: положить в docs/screenshot.png и раскомментировать
-<img src="docs/screenshot.png" width="820" alt="Главный экран Kill Switch">
+<!-- Main screen screenshot: put it in docs/screenshot.png and uncomment
+<img src="docs/screenshot.png" width="820" alt="Kill Switch main screen">
 -->
 
 </div>
 
 ---
 
-## О программе
+## About
 
-Классический kill switch при обрыве VPN **полностью блокирует сетевой доступ**. Активные соединения разрываются, приложения завершают операции с ошибкой, а незавершённые ответы ИИ-сервисов теряются.
+A classic kill switch **cuts off all network access** when the VPN drops. Open connections break, apps fail mid-operation, and unfinished AI responses are lost.
 
-Kill Switch использует другой подход: **выбранные приложения приостанавливаются**. Пока VPN недоступен, процессы этих приложений не выполняются и не могут передать данные в обход туннеля. После восстановления соединения работа продолжается с того же места, без перезапуска и без потери состояния.
+Kill Switch takes a different approach: **the selected apps are paused**. While the VPN is down, their processes do not run at all and cannot send anything outside the tunnel. When the connection is restored, they continue from exactly where they stopped, with no restart and no lost state.
 
-Ограничения действуют **только на выбранные приложения**. Остальные программы, включая браузер и мессенджеры, работают в обычном режиме.
+Only **the apps you choose** are affected. Everything else, including your browser and messengers, keeps working as usual.
 
-## Возможности
+> The app interface is currently in Russian. Button names below are given in English with the original label in parentheses.
+
+## Features
 
 |   |   |
 |---|---|
-| ⏸ **Приостановка вместо разрыва** | Приложение останавливается и возобновляет работу с того же места |
-| 🎯 **Выборочная защита** | Выбранные приложения и все запущенные ими процессы: расширения VS Code, Claude Code, Codex, встроенный терминал редактора |
-| 🌍 **Правила по IP-адресам и странам** | Например, `203.0.113.10, NL, DE`: отдельный адрес или целая страна |
-| 🤖 **Проверка на стороне ИИ-сервисов** | Claude, ChatGPT, Codex, Cursor, Perplexity и Windsurf сообщают, с какого IP-адреса видят подключение |
-| 🕳 **Контроль утечек IPv6 и DNS** | Трафик IPv6 в обход VPN приводит к приостановке; DNS-сервер в другой стране вызывает предупреждение |
-| 🔀 **Режимы TUN и прокси** | Режим работы VPN-клиента определяется автоматически |
-| 📊 **Статистика и журнал** | Количество, причины и длительность приостановок |
-| 🔓 **Без прав администратора** | Пароль администратора не требуется, системные расширения не устанавливаются |
-| 🪶 **Низкая нагрузка** | Около 1% процессора при закрытом окне |
+| ⏸ **Pause instead of disconnect** | The app freezes and later resumes from the same point |
+| 🎯 **Per-app protection** | Selected apps and every process they launch: VS Code extensions, Claude Code, Codex, the editor's built-in terminal |
+| 🌍 **IP and country rules** | For example `203.0.113.10, NL, DE`: a single address or an entire country |
+| 🤖 **Checks from the AI service itself** | Claude, ChatGPT, Codex, Cursor, Perplexity and Windsurf report which IP address they see you from |
+| 🕳 **IPv6 and DNS leak detection** | IPv6 traffic bypassing the VPN triggers a pause; a DNS server in another country triggers a warning |
+| 🔀 **TUN and proxy modes** | The VPN client's mode is detected automatically |
+| 📊 **Statistics and log** | Number, causes and duration of pauses |
+| 🔓 **No admin rights** | No administrator password, no system extensions |
+| 🪶 **Lightweight** | About 1% CPU with the window closed |
 
-## Установка
+## Installation
 
-### 1. Загрузка
+### 1. Download
 
-Актуальная версия доступна на странице **[Releases](https://github.com/ka1oda/killswitch/releases/latest)**: файл `KillSwitch-x.y.z.zip`. Распакуйте архив и переместите **Kill Switch** в папку «Программы».
+Get the latest version from the **[Releases](https://github.com/ka1oda/killswitch/releases/latest)** page: `KillSwitch-x.y.z.zip`. Unzip it and move **Kill Switch** to the Applications folder.
 
-### 2. Разрешение на запуск
+### 2. Allow it to run
 
-Kill Switch распространяется бесплатно и не проходит нотариальное заверение Apple (оно требует платного аккаунта разработчика, $99 в год). Поэтому при первом запуске macOS заблокирует приложение. Разрешение выдаётся **один раз**:
+Kill Switch is free and is not notarized by Apple (notarization requires a paid developer account, $99 per year), so macOS blocks it on first launch. You only need to allow it **once**:
 
-1. Откройте Kill Switch. В появившемся предупреждении нажмите **«Готово»**.
-2. Откройте **Системные настройки → Конфиденциальность и безопасность**.
-3. В разделе «Безопасность» найдите сообщение о Kill Switch, нажмите **«Всё равно открыть»** и подтвердите действие.
+1. Open Kill Switch. When the warning appears, click **Done**.
+2. Open **System Settings → Privacy & Security**.
+3. In the Security section, find the message about Kill Switch, click **Open Anyway** and confirm.
 
 <details>
-<summary>Альтернативный способ: команда в Терминале</summary>
+<summary>Alternative: a Terminal command</summary>
 
 ```sh
 xattr -cr /Applications/KillSwitch*.app
 ```
 
-Команда удаляет отметку о загрузке из интернета, после чего приложение запускается без предупреждения.
+This removes the "downloaded from the internet" flag, after which the app opens without a warning.
 </details>
 
-> 🛡 Каждый релиз проверяется на [VirusTotal](https://www.virustotal.com), ссылка на отчёт приводится в описании релиза. Исходный код полностью открыт в этом репозитории.
+> 🛡 Every release is scanned on [VirusTotal](https://www.virustotal.com); the report link is in the release notes. The full source code is available in this repository.
 
-### 3. Настройка
+### 3. Setup
 
-1. В разделе **«Приложения»** отметьте приложения, которые требуется защищать.
-2. В разделе **«Настройки» → «Выбрать VPN…»** укажите используемый VPN-клиент (Happ, Hiddify, Clash Verge, v2rayN и другие).
-3. Подключите VPN и нажмите **«Разрешить <IP>»** или **«Разрешить страну»**.
-4. На главном экране нажмите на переключатель, чтобы **включить защиту**.
+1. In **Apps** (Приложения), turn on the apps you want to protect.
+2. In **Settings → Choose VPN…** (Настройки → Выбрать VPN…), select your VPN client (Happ, Hiddify, Clash Verge, v2rayN and others).
+3. Connect the VPN and click **Allow &lt;IP&gt;** (Разрешить &lt;IP&gt;) or **Allow country** (Разрешить страну).
+4. On the main screen, click the switch to **turn protection on**.
 
-Для постоянной защиты включите в настройках параметры **«Запускать Kill Switch при входе в macOS»** и **«Включать защиту при запуске»**.
+For always-on protection, enable **Launch Kill Switch at login** and **Turn on protection at launch** in Settings.
 
-## Статусы
+## Statuses
 
-| Статус | Значение |
+| Status | Meaning |
 |---|---|
-| 🟢 **Защита включена** | VPN подключён, IP-адрес соответствует правилам, приложения работают |
-| 🟠 **Проверяем соединение** | Выполняется проверка, приложения временно приостановлены |
-| 🟠 **Приложения на паузе** | VPN отключён, IP-адрес изменился или обнаружена утечка; ожидается восстановление соединения |
-| 🔴 **Защита выключена** | Kill Switch не контролирует приложения |
+| 🟢 **Protection on** (Защита включена) | The VPN is connected, the IP matches your rules, apps are running |
+| 🟠 **Checking connection** (Проверяем соединение) | A check is in progress; apps are paused for now |
+| 🟠 **Apps paused** (Приложения на паузе) | The VPN dropped, the IP changed or a leak was found; waiting for the connection to recover |
+| 🔴 **Protection off** (Защита выключена) | Kill Switch is not controlling any apps |
 
-## Конфиденциальность
+## Privacy
 
-Kill Switch не собирает и не передаёт данные пользователей. Для проверки соединения приложение обращается только к следующим адресам:
+Kill Switch does not collect or send any user data. To check the connection, it contacts only these hosts:
 
-| Адрес | Назначение |
+| Host | Purpose |
 |---|---|
-| `stun.l.google.com` | Определение внешнего IP-адреса (UDP) |
-| `1.1.1.1`, `[2606:4700:4700::1111]` (Cloudflare) | Внешний IP-адрес и страна по HTTPS, проверка IPv6 |
-| `ipv6.icanhazip.com` | Резервная проверка IPv6 |
-| `whoami.akamai.net` | Определение используемого DNS-сервера |
-| `api.country.is`, `ipinfo.io` | Определение страны по IP-адресу, однократно для каждого нового адреса |
-| `claude.ai`, `chatgpt.com`, `cursor.com` и другие | Проверка IP-адреса, который видит защищаемый сервис |
+| `stun.l.google.com` | External IP address (UDP) |
+| `1.1.1.1`, `[2606:4700:4700::1111]` (Cloudflare) | External IP address and country over HTTPS, IPv6 check |
+| `ipv6.icanhazip.com` | Fallback IPv6 check |
+| `whoami.akamai.net` | Which DNS server is actually in use |
+| `api.country.is`, `ipinfo.io` | Country of an IP address, once per new address |
+| `claude.ai`, `chatgpt.com`, `cursor.com` and others | Which IP address the protected service sees |
 
-Журнал хранится только локально: `~/Library/Logs/KillSwitch/`.
+The log is stored locally only: `~/Library/Logs/KillSwitch/`.
 
-## Сборка из исходного кода
+## Building from source
 
-Требуется Mac с установленными [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`).
+Requires a Mac with [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`).
 
 ```sh
 git clone https://github.com/ka1oda/killswitch.git
@@ -112,12 +114,4 @@ cd killswitch
 sh Build.command
 ```
 
-`Build.command` закрывает запущенный Kill Switch, удаляет предыдущие сборки, устанавливает новую версию в `~/Applications` и запускает её. Приложения, собранные локально, macOS не блокирует. Описание внутреннего устройства приведено в [Source/README.md](Source/README.md).
-
----
-
-<div align="center">
-
-[![MIT License](https://img.shields.io/badge/license-MIT-a1f5bf?style=for-the-badge&labelColor=0e1613)](LICENSE)
-
-</div>
+`Build.command` quits a running Kill Switch, removes previous builds, installs the new version to `~/Applications` and launches it. macOS does not block apps you build locally. Internals are described in [Source/README.md](Source/README.md).
