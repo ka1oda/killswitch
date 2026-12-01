@@ -1,0 +1,54 @@
+# Проверка сборки: запускается на каждый pull request и на каждый push в main.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      # Репозиторий в формате SHA-256: actions/checkout его пока не умеет, забираем код вручную.
+      - name: Код
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Xcode 26 (нужен SDK macOS 26 для Liquid Glass)
+        run: |
+          xc=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$xc" ] || { echo "::error::На раннере нет Xcode 26"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$xc"
+          echo "Выбран $xc"
+
+      - name: Версия инструментов
+        run: |
+          sw_vers
+          xcodebuild -version
+          swiftc --version
+
+      - name: Сборка (Apple Silicon + Intel)
+        run: |
+          BUILD_NUMBER=${{ github.run_number }} sh Source/scripts/build-filter.sh "$RUNNER_TEMP/KillSwitch.app"
+          lipo -archs "$RUNNER_TEMP/KillSwitch.app/Contents/MacOS/KillSwitch"
+          codesign --verify --deep --strict "$RUNNER_TEMP/KillSwitch.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/KillSwitch.app/Contents/Info.plist"
+
+      - name: Проверки интерфейса журнала
+        run: |
+          swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
+            Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$RUNNER_TEMP/sidebar"
+          "$RUNNER_TEMP/sidebar"

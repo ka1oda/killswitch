@@ -1,0 +1,116 @@
+# Выпуск: когда в main меняется файл VERSION, собирается архив и публикуется релиз vX.Y.Z.
+# Если в секретах репозитория есть VT_API_KEY, архив проверяется на VirusTotal,
+# а ссылка на отчёт добавляется в описание релиза.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+    steps:
+      # Репозиторий в формате SHA-256: actions/checkout его пока не умеет, забираем код вручную.
+      - name: Код
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - name: Xcode 26 (нужен SDK macOS 26 для Liquid Glass)
+        run: |
+          xc=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$xc" ] || { echo "::error::На раннере нет Xcode 26"; ls -d /Applications/Xcode*.app; exit 1; }
+          sudo xcode-select -s "$xc"
+          echo "Выбран $xc"
+
+      - name: Версия
+        id: v
+        run: |
+          version=$(tr -d ' \n' < VERSION)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Релиз v$version уже есть — пропускаю. Поменяйте VERSION для нового выпуска."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Сборка
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          mkdir -p dist
+          BUILD_NUMBER=${{ github.run_number }} sh Source/scripts/build-filter.sh "dist/KillSwitch.app"
+          codesign --verify --deep --strict dist/KillSwitch.app
+          xattr -cr dist/KillSwitch.app
+          ditto -c -k --sequesterRsrc --keepParent dist/KillSwitch.app "dist/KillSwitch-${{ steps.v.outputs.version }}.zip"
+          shasum -a 256 "dist/KillSwitch-${{ steps.v.outputs.version }}.zip" | tee dist/SHA256.txt
+
+      - name: Описание релиза
+        if: steps.v.outputs.exists == 'false'
+        run: |
+          sum=$(cut -d' ' -f1 dist/SHA256.txt)
+          cat > dist/notes.md <<NOTES
+          ## Установка
+
+          1. Скачайте **KillSwitch-${{ steps.v.outputs.version }}.zip** ниже и распакуйте.
+          2. Перетащите **KillSwitch** в папку «Программы».
+          3. Первый запуск: откройте приложение → macOS скажет, что не может проверить разработчика → **Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть»**.
+
+          Приложение бесплатное и не нотариально заверено Apple — поэтому нужен шаг 3. Подробнее — в [README](https://github.com/${{ github.repository }}#установка).
+
+          SHA-256: \`$sum\`
+          NOTES
+
+      - name: Публикация
+        if: steps.v.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Kill Switch ${{ steps.v.outputs.version }}
+          body_path: dist/notes.md
+          generate_release_notes: true
+          files: |
+            dist/KillSwitch-${{ steps.v.outputs.version }}.zip
+            dist/SHA256.txt
+
+      - name: Проверка на VirusTotal
+        id: vt
+        if: steps.v.outputs.exists == 'false' && env.VT_API_KEY != ''
+        uses: crazy-max/ghaction-virustotal@v5
+        with:
+          vt_api_key: ${{ secrets.VT_API_KEY }}
+          request_rate: 4
+          files: dist/KillSwitch-${{ steps.v.outputs.version }}.zip
+
+      - name: Ссылка на отчёт VirusTotal в описании релиза
+        if: steps.vt.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANALYSIS: ${{ steps.vt.outputs.analysis }}
+        run: |
+          tag=v${{ steps.v.outputs.version }}
+          gh release view "$tag" --json body -q .body > body.md
+          printf '\n\n## Проверка на вирусы\n\n' >> body.md
+          echo "$ANALYSIS" | tr ',' '\n' | while IFS='=' read -r file url; do
+            [ -n "$url" ] && echo "- [$(basename "$file") на VirusTotal]($url)" >> body.md
+          done
+          gh release edit "$tag" --notes-file body.md
