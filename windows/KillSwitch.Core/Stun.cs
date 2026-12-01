@@ -63,7 +63,7 @@ public static class Stun
             var addresses = await Dns.GetHostAddressesAsync(Host, AddressFamily.InterNetwork, deadline.Token);
             if (addresses.Length == 0) return (null, "no IPv4 address for " + Host, (int)watch.ElapsedMilliseconds);
             var server = new IPEndPoint(addresses[0], Port);
-            using var udp = new UdpClient(AddressFamily.InterNetwork);
+            using var udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
             var request = BindingRequest();
             var receive = udp.ReceiveAsync(deadline.Token).AsTask();
             while (true)

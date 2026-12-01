@@ -49,7 +49,7 @@ public sealed class Protection : IDisposable
     void OnNetworkChanged()
     {
         log.Record($"network_changed available={NetworkInterface.GetIsNetworkAvailable()}");
-        watch?.Wake();
+        watch?.NetworkChanged();
     }
 
     /// <summary>Returns an error message for the user, or null when protection started.</summary>
@@ -178,13 +178,16 @@ public sealed class Protection : IDisposable
     {
         var vpn = settings.Vpn;
         if (string.IsNullOrEmpty(vpn)) return false;
+        var target = AppTarget.For(vpn);
+        bool IsVpn(string? path) => path != null && (string.Equals(path, vpn, StringComparison.OrdinalIgnoreCase)
+            || (target.Package != null && target.Package.IsMatch(path) && string.Equals(Path.GetFileName(path), Path.GetFileName(vpn), StringComparison.OrdinalIgnoreCase)));
         if (vpnInstance is { } known)
         {
             var (path, created) = Native.Describe((uint)known.Pid);
-            if (created == known.Created && string.Equals(path, vpn, StringComparison.OrdinalIgnoreCase)) return true;
+            if (created == known.Created && IsVpn(path)) return true;
             vpnInstance = null;
         }
-        var match = Native.Snapshot().FirstOrDefault(p => string.Equals(p.Path, vpn, StringComparison.OrdinalIgnoreCase));
+        var match = Native.Snapshot().FirstOrDefault(p => IsVpn(p.Path));
         if (match == null) return false;
         vpnInstance = (match.Pid, match.Created);
         return true;

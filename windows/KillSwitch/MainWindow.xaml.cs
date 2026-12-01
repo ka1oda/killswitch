@@ -330,6 +330,7 @@ public partial class MainWindow : Window
             AllowHint.Foreground = new SolidColorBrush(Red);
             return;
         }
+        if (parsed.Text == Settings.AllowList) { AllowBox.Text = parsed.Text; AllowHint.Text = "Без изменений."; AllowHint.Foreground = (Brush)FindResource("Secondary"); return; }
         AllowHint.Text = "Сохранено.";
         AllowHint.Foreground = (Brush)FindResource("Secondary");
         Settings.AllowList = parsed.Text;

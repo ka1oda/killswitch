@@ -82,7 +82,10 @@ public class TraceTests
     {
         Assert.Null(Trace.Parse("h=portal.example\nip=203.0.113.10\n", "claude.ai").Ip);
         Assert.Null(Trace.Parse("<html>login</html>", null).Ip);
-        Assert.Equal("IPv6 2001:db8::1", Trace.Parse("ip=2001:db8::1\n", null).Detail);
+        var v6 = Trace.Parse("ip=2001:db8::1\nloc=NL\n", null);
+        Assert.Null(v6.Ip);
+        Assert.Equal("2001:db8::1", v6.IPv6);
+        Assert.Equal("NL", v6.Country);
     }
 }
 
