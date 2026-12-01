@@ -1,0 +1,38 @@
+# Проверка сборки: запускается на каждый pull request и на каждый push в main.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия инструментов
+        run: |
+          sw_vers
+          xcodebuild -version
+          swiftc --version
+
+      - name: Сборка (Apple Silicon + Intel)
+        run: |
+          BUILD_NUMBER=${{ github.run_number }} sh Source/scripts/build-filter.sh "$RUNNER_TEMP/KillSwitch.app"
+          lipo -archs "$RUNNER_TEMP/KillSwitch.app/Contents/MacOS/KillSwitch"
+          codesign --verify --deep --strict "$RUNNER_TEMP/KillSwitch.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/KillSwitch.app/Contents/Info.plist"
+
+      - name: Проверки интерфейса журнала
+        run: |
+          swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
+            Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$RUNNER_TEMP/sidebar"
+          "$RUNNER_TEMP/sidebar"
