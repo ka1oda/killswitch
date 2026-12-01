@@ -93,7 +93,7 @@ public sealed class ConnectionWatch
 
         CheckServicesIfDue(stop);
         var started = Stopwatch.StartNew();
-        var proxy = env.Live ? env.Proxy() : (false, "none");
+        (bool Enabled, string Summary) proxy = env.Live ? env.Proxy() : (false, "none");
         if (env.Live && proxy.Enabled != proxyMode)
         {
             proxyMode = proxy.Enabled;
@@ -102,7 +102,7 @@ public sealed class ConnectionWatch
         }
         var useStun = !proxy.Enabled;
         var useTrace = proxy.Enabled || stunFailing;
-        var stunTask = useStun ? env.StunProbe(stop) : Task.FromResult<(string?, string, int)>((null, "skipped", 0));
+        Task<(string? Ip, string Detail, int Millis)> stunTask = useStun ? env.StunProbe(stop) : Task.FromResult<(string? Ip, string Detail, int Millis)>((null, "skipped", 0));
         var traceTask = useTrace ? env.TraceProbe(stop) : Task.FromResult<TraceResult>(null!);
         await Task.WhenAll(stunTask, traceTask);
         if (stop.IsCancellationRequested) return 0;

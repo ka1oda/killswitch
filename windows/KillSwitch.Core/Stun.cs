@@ -42,7 +42,9 @@ public static class Stun
             if (tag == 0x0020)
             {
                 if (ip != null || length != 8 || bytes[value + 1] != 1) return null;
-                ip = string.Join(".", Enumerable.Range(0, 4).Select(i => (bytes[value + 4 + i] ^ Cookie[i]).ToString()));
+                var octets = new string[4];
+                for (var i = 0; i < 4; i++) octets[i] = (bytes[value + 4 + i] ^ Cookie[i]).ToString();
+                ip = string.Join(".", octets);
             }
             offset = end;
         }
