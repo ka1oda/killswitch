@@ -1,0 +1,144 @@
+using KillSwitch.Core;
+using Xunit;
+
+public class AllowListTests
+{
+    [Fact]
+    public void ParsesIpsAndCountries()
+    {
+        var list = AllowList.Parse(" 203.0.113.10, nl ,DE, 203.0.113.10");
+        Assert.NotNull(list);
+        Assert.Equal(new[] { "203.0.113.10" }, list!.Ips);
+        Assert.Equal(new[] { "NL", "DE" }, list.Countries);
+        Assert.Equal("203.0.113.10, NL, DE", list.Text);
+    }
+
+    [Theory]
+    [InlineData("1.2.3")]
+    [InlineData("256.1.1.1")]
+    [InlineData("01.2.3.4")]
+    [InlineData("NLD")]
+    [InlineData("2001:db8::1")]
+    public void RejectsInvalidEntries(string input) => Assert.Null(AllowList.Parse(input));
+
+    [Fact]
+    public void DecidesByIpThenCountry()
+    {
+        var list = AllowList.Parse("203.0.113.10, NL")!;
+        Assert.True(list.Allows("203.0.113.10", null));
+        Assert.True(list.Allows("198.51.100.1", "NL"));
+        Assert.False(list.Allows("198.51.100.1", "RU"));
+        Assert.Null(list.Allows("198.51.100.1", null));
+        Assert.False(AllowList.Parse("203.0.113.10")!.Allows("198.51.100.1", null));
+    }
+
+    [Fact]
+    public void AddingKeepsExistingEntries()
+    {
+        var list = AllowList.Parse("NL")!.Adding("203.0.113.10");
+        Assert.Equal("203.0.113.10, NL", list.Text);
+    }
+}
+
+public class StunTests
+{
+    [Fact]
+    public void ReadsXorMappedAddress()
+    {
+        var request = Stun.BindingRequest();
+        var reply = new byte[32];
+        reply[0] = 1; reply[1] = 1; reply[3] = 12;
+        Array.Copy(request, 4, reply, 4, 16);
+        reply[20] = 0x00; reply[21] = 0x20; reply[23] = 8;
+        reply[25] = 1;
+        byte[] cookie = { 0x21, 0x12, 0xa4, 0x42 };
+        byte[] ip = { 203, 0, 113, 10 };
+        for (var i = 0; i < 4; i++) reply[28 + i] = (byte)(ip[i] ^ cookie[i]);
+        Assert.Equal("203.0.113.10", Stun.MappedIPv4(reply, request));
+    }
+
+    [Fact]
+    public void RejectsForeignTransaction()
+    {
+        var request = Stun.BindingRequest();
+        var reply = new byte[20];
+        reply[0] = 1; reply[1] = 1;
+        Assert.Null(Stun.MappedIPv4(reply, request));
+    }
+}
+
+public class TraceTests
+{
+    [Fact]
+    public void ParsesCloudflareTrace()
+    {
+        var result = Trace.Parse("fl=1\nh=1.1.1.1\nip=203.0.113.10\nloc=NL\n", null);
+        Assert.Equal("203.0.113.10", result.Ip);
+        Assert.Equal("NL", result.Country);
+    }
+
+    [Fact]
+    public void RejectsWrongHostAndHtml()
+    {
+        Assert.Null(Trace.Parse("h=portal.example\nip=203.0.113.10\n", "claude.ai").Ip);
+        Assert.Null(Trace.Parse("<html>login</html>", null).Ip);
+        Assert.Equal("IPv6 2001:db8::1", Trace.Parse("ip=2001:db8::1\n", null).Detail);
+    }
+}
+
+public class DecisionTests
+{
+    static readonly AllowList Rules = AllowList.Parse("203.0.113.10, NL")!;
+
+    [Fact]
+    public void AllowsMatchingExit() =>
+        Assert.Equal(((bool?)true, "allowed_ipv4"), ConnectionWatch.Decide(true, Rules, "203.0.113.10", null, false, false));
+
+    [Fact]
+    public void PausesOnCountryMismatch() =>
+        Assert.Equal(((bool?)false, "country_mismatch"), ConnectionWatch.Decide(true, Rules, "198.51.100.1", "RU", false, false));
+
+    [Fact]
+    public void NoAnswerIsNotAPauseByItself() =>
+        Assert.Equal(((bool?)null, "stun_unavailable"), ConnectionWatch.Decide(true, Rules, null, null, false, false));
+
+    [Fact]
+    public void StaleAnswerIsIgnored() =>
+        Assert.Null(ConnectionWatch.Decide(false, Rules, "203.0.113.10", null, false, false).Allow);
+
+    [Fact]
+    public void ServiceMismatchOverridesAllow() =>
+        Assert.Equal(((bool?)false, "service_ip_mismatch"), ConnectionWatch.Decide(true, Rules, "203.0.113.10", null, false, true));
+
+    [Fact]
+    public void EmptyRulesNeverAllow() =>
+        Assert.Equal(((bool?)false, "invalid_allowlist"), ConnectionWatch.Decide(true, AllowList.Parse("")!, "203.0.113.10", null, false, false));
+
+    [Fact]
+    public async Task WatchPausesWhenVpnIsClosed()
+    {
+        var verdicts = new List<Verdict>();
+        var env = new WatchEnvironment { VpnRunning = () => false, NetworkUp = () => true, Proxy = () => (false, "none"), Live = false };
+        var watch = new ConnectionWatch(env, "NL", new GeoCountry(), Array.Empty<AIService>());
+        watch.VerdictChanged += v => { lock (verdicts) verdicts.Add(v); };
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+        await watch.RunAsync(stop.Token);
+        lock (verdicts) Assert.Contains(verdicts, v => v.Allow == false && v.Reason == "vpn_process_unavailable");
+    }
+
+    [Fact]
+    public async Task WatchAllowsWithStubbedStun()
+    {
+        var verdicts = new List<Verdict>();
+        var env = new WatchEnvironment
+        {
+            VpnRunning = () => true, NetworkUp = () => true, Proxy = () => (false, "none"), Live = false,
+            StunProbe = _ => Task.FromResult<(string?, string, int)>(("203.0.113.10", "203.0.113.10", 5)),
+        };
+        var watch = new ConnectionWatch(env, "203.0.113.10", new GeoCountry(), Array.Empty<AIService>());
+        watch.VerdictChanged += v => { lock (verdicts) verdicts.Add(v); };
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
+        await watch.RunAsync(stop.Token);
+        lock (verdicts) Assert.Contains(verdicts, v => v.Allow == true && v.Reason == "allowed_ipv4");
+    }
+}

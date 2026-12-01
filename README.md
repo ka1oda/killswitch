@@ -8,7 +8,7 @@
 
 [![Download](https://img.shields.io/github/v/release/ka1oda/killswitch?label=download&style=for-the-badge&color=a1f5bf&labelColor=0e1613)](https://github.com/ka1oda/killswitch/releases/latest)
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-a1f5bf?style=for-the-badge&labelColor=0e1613)
-![Apple Silicon and Intel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-a1f5bf?style=for-the-badge&labelColor=0e1613)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-a1f5bf?style=for-the-badge&labelColor=0e1613)
 [![MIT](https://img.shields.io/badge/license-MIT-a1f5bf?style=for-the-badge&labelColor=0e1613)](LICENSE)
 
 Free · Open source · No admin password · No accounts, no telemetry
@@ -39,25 +39,25 @@ Only **the apps you choose** are affected. Everything else, including your brows
 | 🎯 **Per-app protection** | Selected apps and every process they launch: VS Code extensions, Claude Code, Codex, the editor's built-in terminal |
 | 🌍 **IP and country rules** | For example `203.0.113.10, NL, DE`: a single address or an entire country |
 | 🤖 **Checks from the AI service itself** | Claude, ChatGPT, Codex, Cursor, Perplexity and Windsurf report which IP address they see you from |
-| 🕳 **IPv6 and DNS leak detection** | IPv6 traffic bypassing the VPN triggers a pause; a DNS server in another country triggers a warning |
+| 🕳 **IPv6 and DNS leak detection** | IPv6 traffic bypassing the VPN triggers a pause; a DNS server in another country triggers a warning (macOS) |
 | 🔀 **TUN and proxy modes** | The VPN client's mode is detected automatically |
 | 📊 **Statistics and log** | Number, causes and duration of pauses |
-| 🔓 **No admin rights** | No administrator password, no system extensions |
+| 🔓 **No admin rights** | No administrator password, no drivers or system extensions |
 | 🪶 **Lightweight** | About 1% CPU with the window closed |
 
 ## Installation
 
-### 1. Download
+Download the latest version from the **[Releases](https://github.com/ka1oda/killswitch/releases/latest)** page.
 
-Get the latest version from the **[Releases](https://github.com/ka1oda/killswitch/releases/latest)** page: `KillSwitch-x.y.z.zip`. Unzip it and move **Kill Switch** to the Applications folder.
+> 🛡 Every release is scanned on [VirusTotal](https://www.virustotal.com); the report links are in the release notes. The full source code is available in this repository.
 
-### 2. Allow it to run
+### macOS
 
-Kill Switch is free and is not notarized by Apple (notarization requires a paid developer account, $99 per year), so macOS blocks it on first launch. You only need to allow it **once**:
-
-1. Open Kill Switch. When the warning appears, click **Done**.
-2. Open **System Settings → Privacy & Security**.
-3. In the Security section, find the message about Kill Switch, click **Open Anyway** and confirm.
+1. Download `KillSwitch-x.y.z-macos.zip`, unzip it and move **Kill Switch** to the Applications folder.
+2. Kill Switch is free and is not notarized by Apple (notarization requires a paid developer account, $99 per year), so macOS blocks it on first launch. You only need to allow it **once**:
+   - Open Kill Switch. When the warning appears, click **Done**.
+   - Open **System Settings → Privacy & Security**.
+   - In the Security section, find the message about Kill Switch, click **Open Anyway** and confirm.
 
 <details>
 <summary>Alternative: a Terminal command</summary>
@@ -69,7 +69,13 @@ xattr -cr /Applications/KillSwitch*.app
 This removes the "downloaded from the internet" flag, after which the app opens without a warning.
 </details>
 
-> 🛡 Every release is scanned on [VirusTotal](https://www.virustotal.com); the report link is in the release notes. The full source code is available in this repository.
+### Windows
+
+1. Download `KillSwitch-x.y.z-windows-x64.exe` (most PCs) or `-arm64.exe` (Windows on ARM, e.g. Snapdragon laptops).
+2. Run it. Nothing needs to be installed; keep the file anywhere you like, for example in `Documents`.
+3. The build is not signed with a paid certificate, so Windows SmartScreen may show **"Windows protected your PC"** on first launch. Click **More info → Run anyway**.
+
+Kill Switch lives in the notification area (system tray). Closing the window keeps it running; quit from the tray icon menu.
 
 ### 3. Setup
 
@@ -79,6 +85,8 @@ This removes the "downloaded from the internet" flag, after which the app opens 
 4. On the main screen, click the switch to **turn protection on**.
 
 For always-on protection, enable **Launch Kill Switch at login** and **Turn on protection at launch** in Settings.
+
+On Windows, choose the VPN client's `.exe` (for example in `C:\Program Files`), and add apps from the Start menu list or with **Other app…** (Другое приложение…).
 
 ## Statuses
 
@@ -102,9 +110,11 @@ Kill Switch does not collect or send any user data. To check the connection, it 
 | `api.country.is`, `ipinfo.io` | Country of an IP address, once per new address |
 | `claude.ai`, `chatgpt.com`, `cursor.com` and others | Which IP address the protected service sees |
 
-The log is stored locally only: `~/Library/Logs/KillSwitch/`.
+The log is stored locally only: `~/Library/Logs/KillSwitch/` on macOS, `%LOCALAPPDATA%\KillSwitch\Logs` on Windows.
 
 ## Building from source
+
+### macOS
 
 Requires a Mac with [Xcode Command Line Tools](https://developer.apple.com/xcode/resources/) (`xcode-select --install`).
 
@@ -115,3 +125,15 @@ sh Build.command
 ```
 
 `Build.command` quits a running Kill Switch, removes previous builds, installs the new version to `~/Applications` and launches it. macOS does not block apps you build locally. Internals are described in [Source/README.md](Source/README.md).
+
+### Windows
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```sh
+git clone https://github.com/ka1oda/killswitch.git
+cd killswitch
+dotnet publish windows/KillSwitch/KillSwitch.csproj -c Release -r win-x64 -o out
+```
+
+The result is a single `out\KillSwitch.exe`. Internals are described in [windows/README.md](windows/README.md).

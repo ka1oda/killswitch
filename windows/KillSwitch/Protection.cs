@@ -1,0 +1,196 @@
+using System.Diagnostics;
+using System.Net.NetworkInformation;
+using KillSwitch.Core;
+using KillSwitch.Platform;
+
+namespace KillSwitch;
+
+public enum ProtectionState { Off, Checking, Paused, On }
+
+/// <summary>Ties the checks (ConnectionWatch) to the process guard. A positive check grants a 6-second
+/// permit; without a fresh permit the selected apps are paused.</summary>
+public sealed class Protection : IDisposable
+{
+    static readonly TimeSpan Lease = TimeSpan.FromSeconds(6);
+
+    readonly Settings settings;
+    readonly ActivityLog log;
+    readonly Guard guard = new();
+    public GeoCountry Geo { get; }
+    readonly object gate = new();
+    ConnectionWatch? watch;
+    CancellationTokenSource? stop;
+    Timer? ticker;
+    Process? watchdog;
+    DateTime? leaseUntil;
+    (bool? Allow, string Reason)? lastLogged;
+    DateTime? pauseStarted;
+    (int Pid, long Created)? vpnInstance;
+
+    public ProtectionState State { get; private set; } = ProtectionState.Off;
+    public Verdict? LastVerdict { get; private set; }
+    public Observation? LastObservation { get; private set; }
+    public Dictionary<string, ServiceObservation> Services { get; } = new();
+    public bool Running => stop != null;
+    public bool VpnRunning => IsVpnRunning();
+    public event Action? Changed;
+
+    public Protection(Settings settings, ActivityLog log)
+    {
+        this.settings = settings;
+        this.log = log;
+        Geo = new GeoCountry(settings.Countries);
+        Geo.Changed += () => { lock (settings) settings.Countries = Geo.Snapshot(); };
+        guard.Log += log.Record;
+        NetworkChange.NetworkAddressChanged += (_, _) => OnNetworkChanged();
+        NetworkChange.NetworkAvailabilityChanged += (_, _) => OnNetworkChanged();
+    }
+
+    void OnNetworkChanged()
+    {
+        log.Record($"network_changed available={NetworkInterface.GetIsNetworkAvailable()}");
+        watch?.Wake();
+    }
+
+    /// <summary>Returns an error message for the user, or null when protection started.</summary>
+    public string? Start()
+    {
+        if (Running) return null;
+        if (settings.Apps.Count == 0) return "Выберите хотя бы одно приложение на вкладке «Приложения».";
+        if (string.IsNullOrEmpty(settings.Vpn) || !File.Exists(settings.Vpn)) return "Выберите VPN-клиент в настройках.";
+        var rules = AllowList.Parse(settings.AllowList);
+        if (rules == null || rules.IsEmpty) return "Укажите разрешённые IP-адреса или страны в настройках.";
+
+        guard.Configure(settings.Apps, settings.Vpn);
+        watchdog = Watchdog.Launch();
+        guard.WatchdogPid = watchdog?.Id;
+        var services = settings.Apps.Select(AIService.ForApp).OfType<AIService>().ToList();
+        var env = new WatchEnvironment
+        {
+            VpnRunning = IsVpnRunning,
+            NetworkUp = NetworkInterface.GetIsNetworkAvailable,
+            Proxy = SystemProxy.Current,
+        };
+        watch = new ConnectionWatch(env, settings.AllowList, Geo, services);
+        watch.VerdictChanged += OnVerdict;
+        watch.Observed += o => { LastObservation = o; Changed?.Invoke(); };
+        watch.ServiceObserved += s => { lock (Services) Services[s.Name] = s; Changed?.Invoke(); };
+        watch.Event += log.Record;
+        lock (Services) Services.Clear();
+        stop = new CancellationTokenSource();
+        var token = stop.Token;
+        var running = watch;
+        _ = Task.Run(() => running.RunAsync(token));
+        ticker = new Timer(_ => Tick(), null, 0, 250);
+        log.Record($"protection_started apps=[{string.Join("; ", settings.Apps.Select(Path.GetFileName))}] vpn=[{Path.GetFileName(settings.Vpn)}] allow=[{rules.Text}] services=[{string.Join(",", services.Select(s => s.Name))}] watchdog={watchdog?.Id.ToString() ?? "none"}");
+        State = ProtectionState.Checking;
+        Changed?.Invoke();
+        return null;
+    }
+
+    public void Stop(string reason)
+    {
+        if (!Running) return;
+        stop?.Cancel();
+        stop = null;
+        ticker?.Dispose();
+        ticker = null;
+        lock (gate)
+        {
+            leaseUntil = null;
+            guard.Release();
+            EndPause();
+        }
+        try { watchdog?.Kill(); } catch { }
+        watchdog = null;
+        watch = null;
+        lastLogged = null;
+        LastVerdict = null;
+        State = ProtectionState.Off;
+        log.Record("protection_stopped reason=" + reason);
+        Changed?.Invoke();
+    }
+
+    /// <summary>Apps or rules changed while protected: start again with the new configuration.</summary>
+    public void Restart(string reason)
+    {
+        if (!Running) return;
+        log.Record("protection_restart reason=" + reason);
+        Stop("restart");
+        Start();
+    }
+
+    void OnVerdict(Verdict verdict)
+    {
+        lock (gate)
+        {
+            if (verdict.Allow == true) leaseUntil = DateTime.UtcNow + Lease;
+            else if (verdict.Allow == false) leaseUntil = null;
+            LastVerdict = verdict;
+        }
+        if (lastLogged != (verdict.Allow, verdict.Reason))
+        {
+            lastLogged = (verdict.Allow, verdict.Reason);
+            var decision = verdict.Allow == true ? "allow" : verdict.Allow == false ? "hold" : "no_answer";
+            log.Record($"reason={verdict.Reason} decision={decision} {verdict.Detail}".TrimEnd());
+        }
+        Tick();
+    }
+
+    void Tick()
+    {
+        if (!Running) return;
+        ProtectionState next;
+        lock (gate)
+        {
+            var permitted = leaseUntil is { } until && DateTime.UtcNow < until;
+            if (permitted)
+            {
+                guard.Release();
+                EndPause();
+                next = ProtectionState.On;
+            }
+            else
+            {
+                guard.Hold();
+                pauseStarted ??= DateTime.UtcNow;
+                next = LastVerdict is { Allow: false } v && v.Reason != "initializing" ? ProtectionState.Paused : ProtectionState.Checking;
+            }
+        }
+        if (next != State) { State = next; Changed?.Invoke(); }
+    }
+
+    void EndPause()
+    {
+        if (pauseStarted is not { } started) return;
+        pauseStarted = null;
+        var seconds = (DateTime.UtcNow - started).TotalSeconds;
+        var reason = LastVerdict?.Reason ?? "stop";
+        lock (settings)
+        {
+            settings.Pauses.Add(new PauseRecord(started.ToLocalTime(), Math.Round(seconds, 1), reason));
+            if (settings.Pauses.Count > 2000) settings.Pauses.RemoveRange(0, settings.Pauses.Count - 2000);
+        }
+        log.Record($"pause_ended duration_ms={(int)(seconds * 1000)}");
+    }
+
+    bool IsVpnRunning()
+    {
+        var vpn = settings.Vpn;
+        if (string.IsNullOrEmpty(vpn)) return false;
+        if (vpnInstance is { } known)
+        {
+            var (path, created) = Native.Describe((uint)known.Pid);
+            if (created == known.Created && string.Equals(path, vpn, StringComparison.OrdinalIgnoreCase)) return true;
+            vpnInstance = null;
+        }
+        var match = Native.Snapshot().FirstOrDefault(p => string.Equals(p.Path, vpn, StringComparison.OrdinalIgnoreCase));
+        if (match == null) return false;
+        vpnInstance = (match.Pid, match.Created);
+        return true;
+    }
+
+    public static int RecoverNow() => Guard.Recover();
+
+    public void Dispose() => Stop("exit");
+}

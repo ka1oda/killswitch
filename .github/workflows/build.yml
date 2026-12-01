@@ -1,4 +1,4 @@
-# Build check: runs on every pull request and every push to main.
+# Build check: runs on every pull request and every push to main (macOS and Windows).
 name: Build
 
 on:
@@ -52,3 +52,57 @@ jobs:
           swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
             Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$RUNNER_TEMP/sidebar"
           "$RUNNER_TEMP/sidebar"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.ref }}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%h %s'
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Tests
+        run: dotnet test windows/KillSwitch.Tests -c Release --nologo
+
+      - name: Build (x64)
+        run: |
+          dotnet publish windows/KillSwitch/KillSwitch.csproj -c Release -r win-x64 -o out --nologo
+          ls -la out
+
+      - name: Self-test (pause and resume a process tree)
+        run: |
+          out/KillSwitch.exe --selftest & pid=$!
+          wait $pid; code=$?
+          cat "$LOCALAPPDATA/KillSwitch/selftest.txt" || true
+          exit $code
+
+      - name: Smoke test (app starts and stays up)
+        run: |
+          out/KillSwitch.exe --background &
+          sleep 12
+          tasklist //FI "IMAGENAME eq KillSwitch.exe" | tee tasks.txt
+          cat "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log" || true
+          grep -q KillSwitch.exe tasks.txt || { echo "::error::Kill Switch exited during startup"; exit 1; }
+          grep -q app_started "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log"
+          ! grep -q "crash " "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log"
+          taskkill //F //IM KillSwitch.exe || true
+
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: KillSwitch-windows-x64
+          path: out/KillSwitch.exe
+          retention-days: 14
