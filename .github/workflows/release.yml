@@ -1,6 +1,6 @@
-# Release: when VERSION changes on main, build the archive and publish release vX.Y.Z.
-# If the VT_API_KEY repository secret is set, the archive is scanned on VirusTotal
-# and the report link is added to the release notes.
+# Release: when VERSION changes on main, build macOS and Windows versions and publish release vX.Y.Z.
+# If the VT_API_KEY repository secret is set, the files are scanned on VirusTotal
+# and the report links are added to the release notes.
 name: Release
 
 on:
@@ -17,11 +17,31 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      exists: ${{ steps.v.outputs.exists }}
+    steps:
+      - name: Version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api "repos/${{ github.repository }}/contents/VERSION?ref=${{ github.sha }}" -q .content | base64 -d | tr -d ' \n')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/${{ github.repository }}/git/refs/tags/v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release v$version already exists, skipping. Bump VERSION to publish a new release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
     runs-on: macos-15
     timeout-minutes: 30
-    env:
-      VT_API_KEY: ${{ secrets.VT_API_KEY }}
     steps:
       # The repository uses SHA-256 object format, which actions/checkout does not support yet.
       - name: Checkout
@@ -30,87 +50,136 @@ jobs:
         run: |
           git init -q --object-format=sha256 .
           git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
-          git fetch -q --depth=1 origin "${{ github.ref }}"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
           git checkout -q FETCH_HEAD
-          git log -1 --format='%h %s'
 
       - name: Select Xcode 26 (macOS 26 SDK for Liquid Glass)
         run: |
           xc=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          [ -n "$xc" ] || { echo "::error::Xcode 26 is not installed on the runner"; ls -d /Applications/Xcode*.app; exit 1; }
+          [ -n "$xc" ] || { echo "::error::Xcode 26 is not installed on the runner"; exit 1; }
           sudo xcode-select -s "$xc"
-          echo "Using $xc"
-
-      - name: Version
-        id: v
-        run: |
-          version=$(tr -d ' \n' < VERSION)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release v$version already exists, skipping. Bump VERSION to publish a new release."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Build
-        if: steps.v.outputs.exists == 'false'
         run: |
           mkdir -p dist
           BUILD_NUMBER=${{ github.run_number }} sh Source/scripts/build-filter.sh "dist/KillSwitch.app"
           codesign --verify --deep --strict dist/KillSwitch.app
           xattr -cr dist/KillSwitch.app
-          ditto -c -k --sequesterRsrc --keepParent dist/KillSwitch.app "dist/KillSwitch-${{ steps.v.outputs.version }}.zip"
-          shasum -a 256 "dist/KillSwitch-${{ steps.v.outputs.version }}.zip" | tee dist/SHA256.txt
+          ditto -c -k --sequesterRsrc --keepParent dist/KillSwitch.app "dist/KillSwitch-${{ needs.prepare.outputs.version }}-macos.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.zip
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.exists == 'false'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth=1 origin "${{ github.sha }}"
+          git checkout -q FETCH_HEAD
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Tests
+        run: dotnet test windows/KillSwitch.Tests -c Release --nologo
+
+      - name: Build
+        run: |
+          v=${{ needs.prepare.outputs.version }}
+          mkdir -p dist
+          for arch in x64 arm64; do
+            dotnet publish windows/KillSwitch/KillSwitch.csproj -c Release -r win-$arch -o "out/$arch" --nologo
+            cp "out/$arch/KillSwitch.exe" "dist/KillSwitch-$v-windows-$arch.exe"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+
+  publish:
+    needs: [prepare, macos, windows]
+    runs-on: ubuntu-latest
+    env:
+      VT_API_KEY: ${{ secrets.VT_API_KEY }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Release notes
-        if: steps.v.outputs.exists == 'false'
         run: |
-          sum=$(cut -d' ' -f1 dist/SHA256.txt)
-          cat > dist/notes.md <<NOTES
-          ## Installation
+          v=${{ needs.prepare.outputs.version }}
+          cd dist
+          sha256sum KillSwitch-* > SHA256.txt
+          cat SHA256.txt
+          cat > notes.md <<NOTES
+          ## macOS
 
-          1. Download **KillSwitch-${{ steps.v.outputs.version }}.zip** below and unzip it.
+          1. Download **KillSwitch-$v-macos.zip** below and unzip it.
           2. Move **KillSwitch** to the Applications folder.
           3. First launch: open the app. macOS will say it cannot verify the developer. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
-          Kill Switch is free and not notarized by Apple, which is why step 3 is needed. See the [README](https://github.com/${{ github.repository }}#installation) for details.
+          ## Windows
 
-          SHA-256: \`$sum\`
+          1. Download **KillSwitch-$v-windows-x64.exe** (most PCs) or **-arm64.exe** (Windows on ARM, e.g. Snapdragon laptops).
+          2. Run it. No installation is needed; you can keep the file anywhere.
+          3. If Windows SmartScreen shows "Windows protected your PC", click **More info → Run anyway**.
+
+          Kill Switch is free and its builds are not signed with a paid certificate, which is why the extra step is needed. See the [README](https://github.com/${{ github.repository }}#installation) for details.
+
+          SHA-256 checksums are in **SHA256.txt**.
           NOTES
 
       - name: Publish
-        if: steps.v.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.v.outputs.version }}
+          tag_name: v${{ needs.prepare.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: Kill Switch ${{ steps.v.outputs.version }}
+          name: Kill Switch ${{ needs.prepare.outputs.version }}
           body_path: dist/notes.md
           generate_release_notes: true
           files: |
-            dist/KillSwitch-${{ steps.v.outputs.version }}.zip
+            dist/KillSwitch-*
             dist/SHA256.txt
 
       - name: VirusTotal scan
         id: vt
-        if: steps.v.outputs.exists == 'false' && env.VT_API_KEY != ''
+        if: env.VT_API_KEY != ''
+        continue-on-error: true
         uses: crazy-max/ghaction-virustotal@v5
         with:
           vt_api_key: ${{ secrets.VT_API_KEY }}
           request_rate: 4
-          files: dist/KillSwitch-${{ steps.v.outputs.version }}.zip
+          files: |
+            dist/KillSwitch-*
 
-      - name: Add VirusTotal report to release notes
+      - name: Add VirusTotal reports to release notes
         if: steps.vt.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           ANALYSIS: ${{ steps.vt.outputs.analysis }}
         run: |
-          tag=v${{ steps.v.outputs.version }}
-          gh release view "$tag" --json body -q .body > body.md
+          tag=v${{ needs.prepare.outputs.version }}
+          gh release view "$tag" -R "${{ github.repository }}" --json body -q .body > body.md
           printf '\n\n## Malware scan\n\n' >> body.md
           echo "$ANALYSIS" | tr ',' '\n' | while IFS='=' read -r file url; do
             [ -n "$url" ] && echo "- [$(basename "$file") on VirusTotal]($url)" >> body.md
           done
-          gh release edit "$tag" --notes-file body.md
+          gh release edit "$tag" -R "${{ github.repository }}" --notes-file body.md

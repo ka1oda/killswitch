@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <KillSwitchVersion>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../VERSION').Trim())</KillSwitchVersion>
+    <Version>$(KillSwitchVersion)</Version>
+    <AssemblyVersion>$(KillSwitchVersion).0</AssemblyVersion>
+    <FileVersion>$(KillSwitchVersion).0</FileVersion>
+    <InformationalVersion>$(KillSwitchVersion)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Company>ka1oda</Company>
+    <Product>Kill Switch</Product>
+    <Copyright>Copyright (c) 2026 ka1oda</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

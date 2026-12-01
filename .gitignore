@@ -17,3 +17,9 @@ Package.resolved
 .vscode/
 .idea/
 *.swp
+
+# .NET
+bin/
+obj/
+out/
+*.user
