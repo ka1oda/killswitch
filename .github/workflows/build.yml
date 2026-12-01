@@ -1,4 +1,4 @@
-# Проверка сборки: запускается на каждый pull request и на каждый push в main.
+# Build check: runs on every pull request and every push to main.
 name: Build
 
 on:
@@ -16,8 +16,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      # Репозиторий в формате SHA-256: actions/checkout его пока не умеет, забираем код вручную.
-      - name: Код
+      # The repository uses SHA-256 object format, which actions/checkout does not support yet.
+      - name: Checkout
         env:
           TOKEN: ${{ github.token }}
         run: |
@@ -27,27 +27,27 @@ jobs:
           git checkout -q FETCH_HEAD
           git log -1 --format='%h %s'
 
-      - name: Xcode 26 (нужен SDK macOS 26 для Liquid Glass)
+      - name: Select Xcode 26 (macOS 26 SDK for Liquid Glass)
         run: |
           xc=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          [ -n "$xc" ] || { echo "::error::На раннере нет Xcode 26"; ls -d /Applications/Xcode*.app; exit 1; }
+          [ -n "$xc" ] || { echo "::error::Xcode 26 is not installed on the runner"; ls -d /Applications/Xcode*.app; exit 1; }
           sudo xcode-select -s "$xc"
-          echo "Выбран $xc"
+          echo "Using $xc"
 
-      - name: Версия инструментов
+      - name: Toolchain versions
         run: |
           sw_vers
           xcodebuild -version
           swiftc --version
 
-      - name: Сборка (Apple Silicon + Intel)
+      - name: Build (Apple Silicon + Intel)
         run: |
           BUILD_NUMBER=${{ github.run_number }} sh Source/scripts/build-filter.sh "$RUNNER_TEMP/KillSwitch.app"
           lipo -archs "$RUNNER_TEMP/KillSwitch.app/Contents/MacOS/KillSwitch"
           codesign --verify --deep --strict "$RUNNER_TEMP/KillSwitch.app"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/KillSwitch.app/Contents/Info.plist"
 
-      - name: Проверки интерфейса журнала
+      - name: Log UI checks
         run: |
           swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
             Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$RUNNER_TEMP/sidebar"
