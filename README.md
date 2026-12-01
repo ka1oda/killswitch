@@ -120,8 +120,4 @@ sh Build.command
 
 [![MIT License](https://img.shields.io/badge/license-MIT-a1f5bf?style=for-the-badge&labelColor=0e1613)](LICENSE)
 
-Kill Switch распространяется на условиях лицензии **[MIT](LICENSE)**.<br>
-Разрешается свободно использовать, изменять и распространять программу<br>
-при условии сохранения уведомления об авторских правах и текста лицензии.
-
 </div>
