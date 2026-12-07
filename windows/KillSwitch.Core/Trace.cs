@@ -15,9 +15,14 @@ public static class Trace
 {
     public static readonly Uri Default = new("https://1.1.1.1/cdn-cgi/trace");
 
+    /// <summary>The proxy the apps use, as detected by the app (system proxy or a manual SOCKS/HTTP proxy).
+    /// Null: let .NET read the Windows proxy settings itself (or go direct).</summary>
+    public static Func<Uri?>? Proxy { get; set; }
+
     static HttpClient NewClient(TimeSpan timeout)
     {
         var handler = new HttpClientHandler { UseProxy = true, AllowAutoRedirect = false, UseCookies = false };
+        if (Proxy?.Invoke() is { } proxy) handler.Proxy = new WebProxy(proxy);
         var client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
         client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("KillSwitch/" + (typeof(Trace).Assembly.GetName().Version?.ToString(3) ?? "0"));

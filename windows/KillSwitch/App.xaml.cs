@@ -33,6 +33,8 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) => { try { Protection?.Stop("crash"); } catch { } };
 
         Settings = Settings.Load();
+        SystemProxy.Manual = Settings.CheckProxy;
+        KillSwitch.Core.Trace.Proxy = SystemProxy.ForChecks;
         var recovered = Guard.Recover();
         Log.Record($"app_started version={Version} os=[{Environment.OSVersion.VersionString}] arch={System.Runtime.InteropServices.RuntimeInformation.OSArchitecture} recovered={recovered}");
         Protection = new Protection(Settings, Log);
