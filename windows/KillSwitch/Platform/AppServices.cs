@@ -16,6 +16,8 @@ public sealed class Settings
     public List<string> Apps { get; set; } = new();
     public string? Vpn { get; set; }
     public string AllowList { get; set; } = "";
+    /// <summary>Optional proxy for the checks when the VPN client works as a local SOCKS/HTTP proxy.</summary>
+    public string CheckProxy { get; set; } = "";
     public bool ProtectOnLaunch { get; set; }
     public Dictionary<string, string> Countries { get; set; } = new();
     public List<PauseRecord> Pauses { get; set; } = new();
@@ -41,22 +43,43 @@ public sealed class Settings
 
 public sealed record PauseRecord(DateTime Started, double Seconds, string Reason);
 
-/// <summary>Windows system proxy (WinINet settings), as set by proxy-mode VPN clients.</summary>
+/// <summary>The proxy the apps use: a manual entry from Settings (e.g. a SOCKS5 port of the VPN client), or
+/// the Windows system proxy (WinINet settings), as set by proxy-mode VPN clients.</summary>
 static class SystemProxy
 {
+    /// <summary>Manual proxy from Settings, e.g. "socks5://127.0.0.1:10808". Empty: detect automatically.</summary>
+    public static string Manual { get; set; } = "";
+
     public static (bool Enabled, string Summary) Current()
     {
+        var (enabled, summary, _) = Read();
+        return (enabled, summary);
+    }
+
+    /// <summary>The proxy for the HTTPS checks; null when there is none or Windows should resolve it (PAC).</summary>
+    public static Uri? ForChecks() => Read().Route;
+
+    static (bool Enabled, string Summary, Uri? Route) Read()
+    {
+        if (KillSwitch.Core.ProxyRoute.Manual(Manual) is { } manual) return (true, "manual=" + manual, manual);
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
-            if (key == null) return (false, "none");
+            if (key == null) return (false, "none", null);
             var parts = new List<string>();
-            if (key.GetValue("ProxyEnable") is int enabled && enabled != 0)
-                parts.Add("server=" + (key.GetValue("ProxyServer") as string ?? "?"));
-            if (key.GetValue("AutoConfigURL") is string pac && pac.Length > 0) parts.Add("pac=" + pac);
-            return parts.Count == 0 ? (false, "none") : (true, string.Join(" ", parts));
+            Uri? route = null;
+            var pac = key.GetValue("AutoConfigURL") as string;
+            if (key.GetValue("ProxyEnable") is int on && on != 0)
+            {
+                var server = key.GetValue("ProxyServer") as string ?? "";
+                route = KillSwitch.Core.ProxyRoute.ForHttps(server);
+                parts.Add("server=" + server + (route != null ? " via=" + route : " via=direct_for_https"));
+            }
+            if (!string.IsNullOrEmpty(pac)) parts.Add("pac=" + pac);
+            var enabled = route != null || !string.IsNullOrEmpty(pac);
+            return (enabled, parts.Count == 0 ? "none" : string.Join(" ", parts), route);
         }
-        catch { return (false, "none"); }
+        catch { return (false, "none", null); }
     }
 }
 

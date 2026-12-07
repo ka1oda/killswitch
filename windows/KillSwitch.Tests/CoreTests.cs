@@ -145,3 +145,26 @@ public class DecisionTests
         lock (verdicts) Assert.Contains(verdicts, v => v.Allow == true && v.Reason == "allowed_ipv4");
     }
 }
+
+public class ProxyRouteTests
+{
+    [Theory]
+    [InlineData("127.0.0.1:10809", "http://127.0.0.1:10809/")]
+    [InlineData("socks=127.0.0.1:10808", "socks5://127.0.0.1:10808/")]
+    [InlineData("http=127.0.0.1:1;https=127.0.0.1:2;socks=127.0.0.1:3", "http://127.0.0.1:2/")]
+    [InlineData("http=127.0.0.1:1;socks=127.0.0.1:3", "socks5://127.0.0.1:3/")]
+    [InlineData("socks5://127.0.0.1:10808", "socks5://127.0.0.1:10808/")]
+    public void PicksTheHttpsRoute(string server, string expected) =>
+        Assert.Equal(expected, ProxyRoute.ForHttps(server)?.ToString());
+
+    [Fact]
+    public void HttpOnlyMeansDirectForHttps() => Assert.Null(ProxyRoute.ForHttps("http=127.0.0.1:1"));
+
+    [Theory]
+    [InlineData("127.0.0.1:10808", "socks5://127.0.0.1:10808/")]
+    [InlineData("http://127.0.0.1:10809", "http://127.0.0.1:10809/")]
+    [InlineData("", null)]
+    [InlineData("ftp://x:1", null)]
+    public void ParsesManualProxy(string input, string? expected) =>
+        Assert.Equal(expected, ProxyRoute.Manual(input)?.ToString());
+}

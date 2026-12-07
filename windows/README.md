@@ -24,7 +24,7 @@ Every pause is written to `%LOCALAPPDATA%\KillSwitch\paused.json`. When protecti
 
 ## Checks
 
-The same as on macOS: STUN to `stun.l.google.com:19302` in direct/TUN mode with an HTTPS trace to `https://1.1.1.1/cdn-cgi/trace` as fallback; in proxy mode (WinINet `ProxyEnable` or a PAC URL set in `HKCU\…\Internet Settings`) only the HTTPS trace through the system proxy. Probe timeout 2.5 s, results older than 3 s are ignored, a missing answer does not renew the permit but does not pause by itself. AI services (Claude, ChatGPT, Codex, Cursor, Perplexity, Windsurf) are matched by the app's folder and file name and checked every 15 s (every 3 s while mismatched).
+The same as on macOS: STUN to `stun.l.google.com:19302` in direct/TUN mode with an HTTPS trace to `https://1.1.1.1/cdn-cgi/trace` as fallback; in proxy mode only the HTTPS trace through the proxy. The proxy is read from `HKCU\…\Internet Settings` (`ProxyServer` in any WinINet form: `host:port`, `https=…`, `socks=…`, or a PAC URL); if the VPN client works as a local SOCKS5 proxy without setting the system proxy, enter it in **Settings → Proxy for checks** (Прокси для проверки), e.g. `socks5://127.0.0.1:10808`. Probe timeout 2.5 s, results older than 3 s are ignored, a missing answer does not renew the permit but does not pause by itself. AI services (Claude, ChatGPT, Codex, Cursor, Perplexity, Windsurf) are matched by the app's folder and file name and checked every 15 s (every 3 s while mismatched).
 
 Not yet on Windows: IPv6 and DNS leak checks, and the animated ASCII switch.
 

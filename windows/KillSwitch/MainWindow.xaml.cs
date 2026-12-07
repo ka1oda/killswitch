@@ -293,6 +293,7 @@ public partial class MainWindow : Window
             VpnDetail.Text = vpn;
         }
         if (!AllowBox.IsKeyboardFocusWithin) AllowBox.Text = Settings.AllowList;
+        if (!ProxyBox.IsKeyboardFocusWithin) ProxyBox.Text = Settings.CheckProxy;
         var o = Protection.Running ? Protection.LastObservation : idleObservation;
         AllowIpButton.IsEnabled = o?.Ip != null;
         AllowIpButton.Content = o?.Ip != null ? "Разрешить " + o.Ip : "Разрешить IP";
@@ -338,6 +339,30 @@ public partial class MainWindow : Window
         App.Log.Record("allowlist_changed allow=[" + parsed.Text + "]");
         lock (Settings) Settings.Save();
         Protection.Restart("allowlist_changed");
+        Render();
+    }
+
+    void SaveProxy_Click(object sender, RoutedEventArgs e)
+    {
+        var text = ProxyBox.Text.Trim();
+        var parsed = ProxyRoute.Manual(text);
+        if (text.Length > 0 && parsed == null)
+        {
+            ProxyHint.Text = "Не получилось разобрать адрес. Пример: socks5://127.0.0.1:10808 или http://127.0.0.1:10809.";
+            ProxyHint.Foreground = new SolidColorBrush(Red);
+            return;
+        }
+        var value = parsed?.ToString().TrimEnd('/') ?? "";
+        ProxyHint.Foreground = (Brush)FindResource("Secondary");
+        if (value == Settings.CheckProxy) { ProxyBox.Text = value; ProxyHint.Text = "Без изменений."; return; }
+        Settings.CheckProxy = value;
+        SystemProxy.Manual = value;
+        ProxyBox.Text = value;
+        ProxyHint.Text = value.Length == 0 ? "Сохранено: системный прокси определяется автоматически." : "Сохранено: проверки идут через " + value + ".";
+        App.Log.Record("setting_changed check_proxy=[" + (value.Length == 0 ? "auto" : value) + "] effective=[" + SystemProxy.Current().Summary + "]");
+        lock (Settings) Settings.Save();
+        Protection.Restart("proxy_changed");
+        RefreshIdle();
         Render();
     }
 

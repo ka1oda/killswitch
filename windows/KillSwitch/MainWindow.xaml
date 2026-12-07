@@ -161,6 +161,18 @@
 
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Прокси для проверки (необязательно)" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Сохранить" Margin="10,0,0,0" Padding="14,5" Click="SaveProxy_Click" />
+                                <TextBox x:Name="ProxyBox" VerticalContentAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock x:Name="ProxyHint" Foreground="{StaticResource Secondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Text="Пусто — системный прокси Windows определяется сам. Если VPN-клиент работает как SOCKS5-прокси, укажите его порт, например socks5://127.0.0.1:10808: проверки пойдут через него." />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
                             <CheckBox x:Name="ProtectOnLaunchBox" Content="Включать защиту при запуске Kill Switch" Margin="0,2" Click="ProtectOnLaunch_Click" />
                             <CheckBox x:Name="AutostartBox" Content="Запускать Kill Switch при входе в Windows" Margin="0,2" Click="Autostart_Click" />
                         </StackPanel>
