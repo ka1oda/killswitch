@@ -28,6 +28,7 @@
     <Resource Include="Assets\KillSwitch.ico" />
     <Resource Include="Assets\KillSwitch.png" />
     <Resource Include="Assets\Aurora.jpg" />
+    <Resource Include="Assets\Flags\*.png" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KillSwitch.Core\KillSwitch.Core.csproj" />

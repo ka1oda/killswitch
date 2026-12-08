@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.NetworkInformation;
 using KillSwitch.Core;
 using KillSwitch.Platform;
+using KillSwitch.UI;
 
 namespace KillSwitch;
 
@@ -58,11 +59,11 @@ public sealed class Protection : IDisposable
     public string? Start()
     {
         if (Running) return null;
-        if (settings.Apps.Count == 0) return "Выберите хотя бы одно приложение на вкладке «Приложения».";
+        if (settings.Apps.Count == 0) return L.T("Выберите хотя бы одно приложение на вкладке «Приложения».");
         if (!settings.NoVpn && (string.IsNullOrEmpty(settings.Vpn) || !File.Exists(settings.Vpn)))
-            return "Выберите VPN-клиент в настройках или отметьте «Без VPN-приложения».";
+            return L.T("Выберите VPN-клиент в настройках или отметьте «Без VPN-приложения».");
         var rules = AllowList.Parse(settings.AllowList);
-        if (rules == null || rules.IsEmpty) return "Укажите разрешённые IP-адреса или страны в настройках.";
+        if (rules == null || rules.IsEmpty) return L.T("Укажите разрешённые IP-адреса или страны в настройках.");
 
         guard.Configure(settings.Apps, settings.NoVpn ? null : settings.Vpn);
         watchdog = Watchdog.Launch();
