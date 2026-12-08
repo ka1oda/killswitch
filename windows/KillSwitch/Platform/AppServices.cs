@@ -18,8 +18,10 @@ public sealed class Settings
     /// <summary>No VPN app to watch (SOCKS/HTTP proxy, router VPN): only the IP checks decide.</summary>
     public bool NoVpn { get; set; }
     public string AllowList { get; set; } = "";
-    /// <summary>Optional proxy for the checks when the VPN client works as a local SOCKS/HTTP proxy.</summary>
-    public string CheckProxy { get; set; } = "";
+    /// <summary>Interface language: "auto" (system), "ru" or "en".</summary>
+    public string Language { get; set; } = "auto";
+    /// <summary>Closing the window: "ask", or "tray" once the user ticked "don't ask again".</summary>
+    public string CloseAction { get; set; } = "ask";
     public bool ProtectOnLaunch { get; set; }
     public Dictionary<string, string> Countries { get; set; } = new();
     public List<PauseRecord> Pauses { get; set; } = new();
