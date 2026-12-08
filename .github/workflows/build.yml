@@ -107,6 +107,8 @@ jobs:
           sleep 15
           powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$img=New-Object System.Drawing.Bitmap \$b.Width,\$b.Height; \$g=[System.Drawing.Graphics]::FromImage(\$img); \$g.CopyFromScreen(\$b.Location,[System.Drawing.Point]::Empty,\$b.Size); \$img.Save('screenshot.png')"
           taskkill //F //IM KillSwitch.exe || true
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; \$src=[System.Drawing.Image]::FromFile((Resolve-Path 'screenshot.png')); \$w=1100; \$h=[int](\$src.Height*\$w/\$src.Width); \$dst=New-Object System.Drawing.Bitmap \$w,\$h; \$g=[System.Drawing.Graphics]::FromImage(\$dst); \$g.InterpolationMode='HighQualityBicubic'; \$g.DrawImage(\$src,0,0,\$w,\$h); \$codec=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|?{\$_.MimeType -eq 'image/jpeg'}; \$p=New-Object System.Drawing.Imaging.EncoderParameters 1; \$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality,[long]80); \$dst.Save('shot.jpg',\$codec,\$p)"
+          echo "SHOT-BEGIN"; base64 -w 0 shot.jpg | fold -w 4000 | sed 's/^/SHOT:/'; echo; echo "SHOT-END"
 
       - name: Upload screenshot
         uses: actions/upload-artifact@v4
