@@ -1001,17 +1001,6 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         local.stop()
     }
 
-    /// At least one selected app has a running process (so turning protection off changes something now).
-    private var protectedAppRunning: Bool {
-        let bundles = Set(selectedURLs.compactMap { Bundle(url: $0)?.bundleIdentifier })
-        let paths = selectedURLs.map { $0.resolvingSymlinksInPath().path + "/" }
-        return NSWorkspace.shared.runningApplications.contains { app in
-            if let id = app.bundleIdentifier, bundles.contains(id) { return true }
-            guard let url = app.bundleURL?.resolvingSymlinksInPath().path else { return false }
-            return paths.contains { (url + "/").hasPrefix($0) }
-        }
-    }
-
     private var appsEditable: Bool {
         !busy && configurationName == nil && !local.stopping && !local.recovering
     }
