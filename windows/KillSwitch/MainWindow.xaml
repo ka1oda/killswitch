@@ -1,104 +1,106 @@
 <Window x:Class="KillSwitch.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Kill Switch" Width="1020" Height="680" MinWidth="820" MinHeight="560"
-        WindowStartupLocation="CenterScreen" Icon="Assets/KillSwitch.ico">
+        xmlns:ui="clr-namespace:KillSwitch.UI"
+        Title="Kill Switch" Width="1020" Height="700" MinWidth="860" MinHeight="600"
+        WindowStartupLocation="CenterScreen" Icon="Assets/KillSwitch.ico" Background="#0E1613">
     <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="76" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+        <!-- Aurora wallpaper, as on macOS -->
+        <Image Source="Assets/Aurora.jpg" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+               RenderOptions.BitmapScalingMode="HighQuality" />
+        <Rectangle Fill="#4D06100C" />
 
-        <!-- Sidebar -->
-        <DockPanel Grid.Column="0" Margin="0,12,0,12">
-            <Image DockPanel.Dock="Top" Source="Assets/KillSwitch.png" Width="36" Height="36" Margin="0,4,0,18"
-                   RenderOptions.BitmapScalingMode="HighQuality" />
-            <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" HorizontalAlignment="Center" FontSize="10"
-                       Foreground="{StaticResource Secondary}" />
-            <StackPanel HorizontalAlignment="Center">
-                <RadioButton x:Name="NavProtection" Style="{StaticResource NavButton}" Content="&#xE83D;" ToolTip="Защита" IsChecked="True" Checked="Nav_Checked" />
-                <RadioButton x:Name="NavApps" Style="{StaticResource NavButton}" Content="&#xE71D;" ToolTip="Приложения" Checked="Nav_Checked" />
-                <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" Content="&#xE713;" ToolTip="Настройки" Checked="Nav_Checked" />
-                <RadioButton x:Name="NavLog" Style="{StaticResource NavButton}" Content="&#xE9D9;" ToolTip="Журнал" Checked="Nav_Checked" />
-            </StackPanel>
-        </DockPanel>
+        <Grid Margin="22,14,22,18">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-        <Grid Grid.Column="1">
+            <!-- Glass tab bar with a sliding capsule -->
+            <Border Grid.Row="0" Style="{StaticResource Glass}" CornerRadius="16" Height="48" Padding="6">
+                <Grid HorizontalAlignment="Center">
+                    <Border x:Name="TabHighlight" HorizontalAlignment="Left" CornerRadius="11" Background="#2BFFFFFF"
+                            BorderBrush="#55FFFFFF" BorderThickness="0.8" Width="0" />
+                    <StackPanel x:Name="Tabs" Orientation="Horizontal">
+                        <RadioButton x:Name="NavProtection" Style="{StaticResource TabButton}" Tag="&#xE83D;" Content="Защита" IsChecked="True" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavApps" Style="{StaticResource TabButton}" Tag="&#xE71D;" Content="Приложения" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavSettings" Style="{StaticResource TabButton}" Tag="&#xE713;" Content="Настройки" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavLog" Style="{StaticResource TabButton}" Tag="&#xE9D9;" Content="Журнал" Checked="Nav_Checked" />
+                        <RadioButton x:Name="NavStats" Style="{StaticResource TabButton}" Tag="&#xE9D2;" Content="Статистика" Checked="Nav_Checked" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="1">
             <!-- Protection -->
-            <ScrollViewer x:Name="PageProtection" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="28,24,32,24">
-                    <TextBlock Style="{StaticResource PageTitle}" Text="Защита" />
-                    <TextBlock Style="{StaticResource PageHint}" Text="Выбранные приложения ставятся на паузу, когда VPN пропадает или меняется IP, и продолжают работу с того же места, когда соединение восстанавливается." />
+            <Grid x:Name="PageProtection" Margin="0,8,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="210" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="0.8*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="10,0,16,0">
+                        <TextBlock x:Name="StatusTitle" FontSize="28" FontWeight="SemiBold" Text="Защита выключена" />
+                        <TextBlock x:Name="VpnLine" Foreground="{StaticResource Secondary}" Margin="0,6,0,0" Text="VPN не выбран" />
+                        <TextBlock x:Name="StatusDetail" Foreground="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                   Text="Нажмите на кнопку, чтобы включить защиту." />
+                        <Button x:Name="PowerTextButton" Content="Включить защиту" HorizontalAlignment="Left" Padding="14,5" Margin="0,12,0,0" Click="Power_Click" />
+                        <WrapPanel x:Name="ProtectedIcons" Margin="0,14,0,0" />
+                    </StackPanel>
+                    <ui:AsciiPower x:Name="Power" Grid.Column="1" Cursor="Hand" Margin="0,6,10,6" ToolTip="Включить или выключить защиту"
+                                   MouseLeftButtonDown="Power_MouseDown" MouseLeftButtonUp="Power_MouseUp" />
+                </Grid>
 
-                    <Grid Margin="0,4,0,20">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="PowerButton" Grid.Column="0" Width="170" Height="170" Cursor="Hand" Click="Power_Click"
-                                ToolTip="Включить или выключить защиту" Focusable="True">
-                            <Button.Template>
-                                <ControlTemplate TargetType="Button">
-                                    <Grid Background="Transparent">
-                                        <ContentPresenter />
-                                    </Grid>
-                                </ControlTemplate>
-                            </Button.Template>
-                            <Grid>
-                                <Ellipse x:Name="PowerGlow" Fill="#10FFFFFF" Margin="6">
-                                    <Ellipse.Effect>
-                                        <DropShadowEffect BlurRadius="40" ShadowDepth="0" Opacity="0.55" Color="#FF6E6E" />
-                                    </Ellipse.Effect>
-                                </Ellipse>
-                                <Ellipse x:Name="PowerRing" Stroke="#FF6E6E" StrokeThickness="5" Margin="6" />
-                                <Ellipse x:Name="PowerSpinner" Stroke="#FFB545" StrokeThickness="5" Margin="6"
-                                         StrokeDashArray="6 10" StrokeDashCap="Round" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5">
-                                    <Ellipse.RenderTransform>
-                                        <RotateTransform />
-                                    </Ellipse.RenderTransform>
-                                </Ellipse>
-                                <TextBlock x:Name="PowerGlyph" Text="&#xE7E8;" FontFamily="{StaticResource IconFont}" FontSize="58"
-                                           Foreground="#FF6E6E" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
-                        <StackPanel Grid.Column="1" Margin="28,0,0,0" VerticalAlignment="Center">
-                            <TextBlock x:Name="StatusTitle" FontSize="24" FontWeight="SemiBold" Text="Защита выключена" />
-                            <TextBlock x:Name="StatusDetail" Foreground="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                       Text="Нажмите на кнопку, чтобы включить защиту." />
-                            <WrapPanel x:Name="ProtectedIcons" Margin="0,14,0,0" />
+                <Border Grid.Row="1" Style="{StaticResource Glass}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="Внешний IPv4" />
+                        <Border Style="{StaticResource RowBox}" Height="54">
+                            <DockPanel>
+                                <Button x:Name="RefreshButton" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="12,4" Click="Refresh_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" Margin="0,2,6,0" />
+                                        <TextBlock Text="Обновить IP" />
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="IpText" FontSize="21" FontWeight="SemiBold" Text="—" />
+                                    <TextBlock x:Name="IpDetail" FontSize="12" Foreground="{StaticResource Secondary}" Text="Определяем…" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0" Style="{StaticResource Glass}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Какой IP видят приложения" />
+                            <StackPanel x:Name="ServiceRows" MinHeight="102" />
+                            <TextBlock x:Name="ServiceEmpty" Foreground="{StaticResource Secondary}" Text="Выберите приложения для защиты." />
                         </StackPanel>
-                    </Grid>
-
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{StaticResource Card}">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Button x:Name="RefreshButton" DockPanel.Dock="Right" Content="Обновить IP" Padding="10,3" Click="Refresh_Click" />
-                                    <TextBlock Style="{StaticResource CardTitle}" Text="Внешний IPv4" />
-                                </DockPanel>
-                                <TextBlock x:Name="IpText" FontSize="28" FontWeight="SemiBold" Text="—" Margin="0,4,0,2" />
-                                <TextBlock x:Name="IpDetail" Foreground="{StaticResource Secondary}" TextWrapping="Wrap" Text="Определяем…" />
-                            </StackPanel>
-                        </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Style="{StaticResource CardTitle}" Text="Какой IP видят приложения" />
-                                <StackPanel x:Name="ServiceRows" />
-                                <TextBlock x:Name="ServiceEmpty" Foreground="{StaticResource Secondary}" TextWrapping="Wrap"
-                                           Text="Выберите приложения для защиты." />
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-                </StackPanel>
-            </ScrollViewer>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Glass}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Проверки утечек" />
+                            <StackPanel x:Name="LeakRows" MinHeight="102"
+                                        ToolTip="Утечка IPv6 ставит приложения на паузу. DNS в другой стране — предупреждение." />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
 
             <!-- Apps -->
-            <DockPanel x:Name="PageApps" Margin="28,24,32,24" Visibility="Collapsed">
+            <DockPanel x:Name="PageApps" Margin="8,18,8,0" Visibility="Collapsed">
                 <StackPanel DockPanel.Dock="Top">
                     <TextBlock Style="{StaticResource PageTitle}" Text="Приложения" />
                     <TextBlock Style="{StaticResource PageHint}" Text="Отмеченные приложения ставятся на паузу вместе со всеми процессами, которые они запустили: расширениями, терминалом, CLI." />
@@ -127,11 +129,11 @@
 
             <!-- Settings -->
             <ScrollViewer x:Name="PageSettings" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel Margin="28,24,32,24">
+                <StackPanel Margin="8,18,8,8">
                     <TextBlock Style="{StaticResource PageTitle}" Text="Настройки" />
                     <TextBlock Style="{StaticResource PageHint}" Text="VPN-клиент, разрешённые адреса и запуск." />
 
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Glass}">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                                 <Button x:Name="ChooseVpnButton" Content="Выбрать VPN…" Padding="12,5" HorizontalAlignment="Right" Click="ChooseVpn_Click" />
@@ -147,7 +149,7 @@
                         </DockPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Glass}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Разрешённые IPv4 и страны" />
                             <DockPanel>
@@ -163,7 +165,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Glass}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Прокси для проверки (необязательно)" />
                             <DockPanel>
@@ -175,14 +177,14 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Glass}">
                         <StackPanel>
                             <CheckBox x:Name="ProtectOnLaunchBox" Content="Включать защиту при запуске Kill Switch" Margin="0,2" Click="ProtectOnLaunch_Click" />
                             <CheckBox x:Name="AutostartBox" Content="Запускать Kill Switch при входе в Windows" Margin="0,2" Click="Autostart_Click" />
                         </StackPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}">
+                    <Border Style="{StaticResource Glass}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="Восстановление" />
                             <TextBlock Foreground="{StaticResource Secondary}" TextWrapping="Wrap" Margin="0,0,0,10"
@@ -197,7 +199,7 @@
             </ScrollViewer>
 
             <!-- Log -->
-            <DockPanel x:Name="PageLog" Margin="28,24,32,24" Visibility="Collapsed">
+            <DockPanel x:Name="PageLog" Margin="8,18,8,0" Visibility="Collapsed">
                 <StackPanel DockPanel.Dock="Top">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
@@ -206,13 +208,52 @@
                         </StackPanel>
                         <TextBlock Style="{StaticResource PageTitle}" Text="Журнал" />
                     </DockPanel>
-                    <TextBlock x:Name="StatsText" Style="{StaticResource PageHint}" />
+                    <TextBlock x:Name="LogHint" Style="{StaticResource PageHint}" />
                 </StackPanel>
-                <Border Style="{StaticResource Card}" Padding="8" Margin="0">
+                <Border Style="{StaticResource Glass}" Padding="8" Margin="0">
                     <ListBox x:Name="LogList" BorderThickness="0" Background="Transparent" FontFamily="Cascadia Mono, Consolas"
                              FontSize="11.5" VirtualizingPanel.IsVirtualizing="True" />
                 </Border>
             </DockPanel>
+            <!-- Statistics -->
+            <ScrollViewer x:Name="PageStats" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Margin="8,18,8,8">
+                    <TextBlock Style="{StaticResource PageTitle}" Text="Статистика" />
+                    <TextBlock Style="{StaticResource PageHint}" Text="Сколько раз и почему приложения ставились на паузу. История хранится только на этом компьютере." />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Style="{StaticResource Glass}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="Сегодня" />
+                                <TextBlock x:Name="StatsToday" FontSize="15" TextWrapping="Wrap" LineHeight="22" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Glass}" Margin="0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource CardTitle}" Text="За 7 дней" />
+                                <TextBlock x:Name="StatsWeek" FontSize="15" TextWrapping="Wrap" LineHeight="22" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Border Style="{StaticResource Glass}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Причины пауз за 7 дней" />
+                            <StackPanel x:Name="StatsCauses" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Glass}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource CardTitle}" Text="Последние паузы" />
+                            <StackPanel x:Name="StatsRecent" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

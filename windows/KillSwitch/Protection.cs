@@ -31,6 +31,8 @@ public sealed class Protection : IDisposable
     public Verdict? LastVerdict { get; private set; }
     public Observation? LastObservation { get; private set; }
     public Dictionary<string, ServiceObservation> Services { get; } = new();
+    public (IPv6Probe Probe, bool? Verdict)? IPv6 { get; private set; }
+    string pauseReason = "";
     public bool Running => stop != null;
     public bool VpnRunning => IsVpnRunning();
     public event Action? Changed;
@@ -77,6 +79,7 @@ public sealed class Protection : IDisposable
         watch.Observed += o => { LastObservation = o; Changed?.Invoke(); };
         watch.ServiceObserved += s => { lock (Services) Services[s.Name] = s; Changed?.Invoke(); };
         watch.Event += log.Record;
+        watch.IPv6Observed += (probe, verdict) => { IPv6 = (probe, verdict); Changed?.Invoke(); };
         lock (Services) Services.Clear();
         stop = new CancellationTokenSource();
         var token = stop.Token;
@@ -107,6 +110,7 @@ public sealed class Protection : IDisposable
         watch = null;
         lastLogged = null;
         LastVerdict = null;
+        IPv6 = null;
         State = ProtectionState.Off;
         log.Record("protection_stopped reason=" + reason);
         Changed?.Invoke();
@@ -154,7 +158,7 @@ public sealed class Protection : IDisposable
             else
             {
                 guard.Hold();
-                pauseStarted ??= DateTime.UtcNow;
+                if (pauseStarted == null) { pauseStarted = DateTime.UtcNow; pauseReason = LastVerdict?.Reason ?? "initializing"; }
                 next = LastVerdict is { Allow: false } v && v.Reason != "initializing" ? ProtectionState.Paused : ProtectionState.Checking;
             }
         }
@@ -166,13 +170,13 @@ public sealed class Protection : IDisposable
         if (pauseStarted is not { } started) return;
         pauseStarted = null;
         var seconds = (DateTime.UtcNow - started).TotalSeconds;
-        var reason = LastVerdict?.Reason ?? "stop";
+        var reason = pauseReason.Length > 0 ? pauseReason : "stop";
         lock (settings)
         {
             settings.Pauses.Add(new PauseRecord(started.ToLocalTime(), Math.Round(seconds, 1), reason));
             if (settings.Pauses.Count > 2000) settings.Pauses.RemoveRange(0, settings.Pauses.Count - 2000);
         }
-        log.Record($"pause_ended duration_ms={(int)(seconds * 1000)}");
+        log.Record($"pause_ended duration_ms={(int)(seconds * 1000)} paused_by=[reason={reason}]");
     }
 
     bool IsVpnRunning()

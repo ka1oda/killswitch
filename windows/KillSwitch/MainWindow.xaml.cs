@@ -6,7 +6,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 using KillSwitch.Core;
 using KillSwitch.Platform;
 using Microsoft.Win32;
@@ -31,7 +30,7 @@ public sealed class AppItem : INotifyPropertyChanged
 
 public partial class MainWindow : Window
 {
-    public enum Page { Protection, Apps, Settings, Log }
+    public enum Page { Protection, Apps, Settings, Log, Stats }
 
     static App App => (App)Application.Current;
     static Settings Settings => App.Settings;
@@ -42,6 +41,10 @@ public partial class MainWindow : Window
     Observation? idleObservation;
     readonly System.Windows.Threading.DispatcherTimer idleTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     bool refreshing;
+    bool leakRunning;
+    (DnsProbe Probe, string? Country)? dnsState;
+    (IPv6Probe Probe, bool? Verdict)? idleIPv6;
+    readonly System.Windows.Threading.DispatcherTimer leakTimer = new() { Interval = TimeSpan.FromSeconds(60) };
     bool hintShown;
     static readonly Color Mint = (Color)ColorConverter.ConvertFromString("#A1F5BF");
     static readonly Color Red = (Color)ColorConverter.ConvertFromString("#FF6E6E");
@@ -51,7 +54,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Title = App.Title;
-        VersionText.Text = App.Version;
         AppsList.ItemsSource = apps;
         LogList.ItemsSource = logLines;
         foreach (var line in App.Log.Lines) logLines.Add(line);
@@ -67,8 +69,9 @@ public partial class MainWindow : Window
         idleTimer.Tick += (_, _) => { if (!Protection.Running) RefreshIdle(); };
         idleTimer.Start();
 
-        var spin = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(2.5)) { RepeatBehavior = RepeatBehavior.Forever };
-        PowerSpinner.RenderTransform.BeginAnimation(RotateTransform.AngleProperty, spin);
+        Loaded += (_, _) => MoveTabHighlight(NavProtection, animate: false);
+        leakTimer.Tick += (_, _) => RefreshLeaks();
+        leakTimer.Start();
 
         RenderSettings();
         Render();
@@ -97,7 +100,7 @@ public partial class MainWindow : Window
 
     public void ShowPage(Page page)
     {
-        (page switch { Page.Apps => NavApps, Page.Settings => NavSettings, Page.Log => NavLog, _ => NavProtection }).IsChecked = true;
+        (page switch { Page.Apps => NavApps, Page.Settings => NavSettings, Page.Log => NavLog, Page.Stats => NavStats, _ => NavProtection }).IsChecked = true;
     }
 
     void Nav_Checked(object sender, RoutedEventArgs e)
@@ -107,30 +110,59 @@ public partial class MainWindow : Window
         PageApps.Visibility = sender == NavApps ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = sender == NavSettings ? Visibility.Visible : Visibility.Collapsed;
         PageLog.Visibility = sender == NavLog ? Visibility.Visible : Visibility.Collapsed;
-        if (sender == NavLog) { RenderStats(); if (logLines.Count > 0) LogList.ScrollIntoView(logLines[^1]); }
+        PageStats.Visibility = sender == NavStats ? Visibility.Visible : Visibility.Collapsed;
+        if (sender == NavLog) { LogHint.Text = "Журнал хранится в " + App.Log.FilePath + "."; if (logLines.Count > 0) LogList.ScrollIntoView(logLines[^1]); }
+        if (sender == NavStats) RenderStats();
+        if (sender is RadioButton tab) MoveTabHighlight(tab, animate: true);
+    }
+
+    /// <summary>The capsule behind the selected tab slides to it, as on macOS.</summary>
+    void MoveTabHighlight(RadioButton tab, bool animate)
+    {
+        if (!tab.IsLoaded || Tabs == null) return;
+        var x = tab.TranslatePoint(new Point(0, 0), Tabs).X;
+        var duration = TimeSpan.FromMilliseconds(animate ? 380 : 0);
+        var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 };
+        TabHighlight.BeginAnimation(MarginProperty, new ThicknessAnimation(new Thickness(x, 0, 0, 0), duration) { EasingFunction = ease });
+        TabHighlight.BeginAnimation(WidthProperty, new DoubleAnimation(tab.ActualWidth, duration) { EasingFunction = ease });
     }
 
     // MARK: protection page
 
     void Power_Click(object sender, RoutedEventArgs e) => App.ToggleProtection();
 
+    void Power_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        Power.Pressed = true;
+        Power.InvalidateVisual();
+        Power.CaptureMouse();
+    }
+
+    void Power_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        var inside = Power.IsMouseOver;
+        Power.Pressed = false;
+        Power.ReleaseMouseCapture();
+        Power.InvalidateVisual();
+        if (inside) App.ToggleProtection();
+    }
+
     void Render()
     {
-        var (color, title, detail, spinning) = Protection.State switch
+        var (color, title, detail, turn) = Protection.State switch
         {
-            ProtectionState.On => (Mint, "Защита включена", "VPN подключён, IP соответствует правилам. Приложения работают.", false),
-            ProtectionState.Paused => (Amber, "Приложения на паузе", Explain(Protection.LastVerdict?.Reason), false),
-            ProtectionState.Checking => (Amber, "Проверяем соединение", "Приложения на паузе до первой успешной проверки.", true),
-            _ => (Red, "Защита выключена", "Нажмите на кнопку, чтобы включить защиту.", false),
+            ProtectionState.On => (Mint, "Защита включена", "Контроль включён. VPN запущен, IP соответствует правилам.", 5.0),
+            ProtectionState.Paused => (Amber, "Приложения на паузе", Explain(Protection.LastVerdict?.Reason), 2.5),
+            ProtectionState.Checking => (Amber, "Проверяем соединение", "Приложения на паузе до первой успешной проверки.", 2.5),
+            _ => (Red, "Защита выключена", "Нажмите на переключатель, чтобы включить защиту.", 8.0),
         };
-        var brush = new SolidColorBrush(color);
-        PowerRing.Stroke = brush;
-        PowerGlyph.Foreground = brush;
-        ((DropShadowEffect)PowerGlow.Effect).Color = color;
-        PowerSpinner.Visibility = spinning ? Visibility.Visible : Visibility.Collapsed;
-        PowerRing.Opacity = spinning ? 0.25 : 1;
+        Power.Show(color, turn);
         StatusTitle.Text = title;
+        StatusTitle.Foreground = Protection.State == ProtectionState.On ? new SolidColorBrush(Mint) : Brushes.White;
         StatusDetail.Text = detail;
+        VpnLine.Text = Settings.NoVpn ? "VPN-приложение не используется: решает проверка IP"
+            : string.IsNullOrEmpty(Settings.Vpn) ? "VPN не выбран" : "VPN: " + InstalledApps.DisplayName(Settings.Vpn);
+        PowerTextButton.Content = Protection.Running ? "Выключить защиту" : "Включить защиту";
 
         ProtectedIcons.Children.Clear();
         foreach (var exe in Settings.Apps)
@@ -148,6 +180,7 @@ public partial class MainWindow : Window
 
         RenderIp(Protection.Running ? Protection.LastObservation : idleObservation);
         RenderServices();
+        RenderLeaks();
         RefreshButton.IsEnabled = !Protection.Running && !refreshing;
         RenderSettings();
     }
@@ -158,6 +191,7 @@ public partial class MainWindow : Window
         "network_unavailable" => "Нет сети. Ждём восстановления соединения.",
         "ipv4_mismatch" or "country_mismatch" => "IP или страна не соответствуют правилам. Ждём, пока VPN вернётся.",
         "service_ip_mismatch" => "Сервис видит адрес вне правил: трафик идёт мимо VPN.",
+        "ipv6_leak" => "IPv6 идёт мимо VPN. Отключите IPv6 или включите его поддержку в VPN-клиенте.",
         "invalid_allowlist" => "Правила не заданы. Укажите разрешённые IP или страны в настройках.",
         "probe_pending" or "initializing" => "Проверяем соединение…",
         _ => "Ждём успешной проверки соединения.",
@@ -166,12 +200,44 @@ public partial class MainWindow : Window
     void RenderIp(Observation? o)
     {
         if (o?.Ip == null) { IpText.Text = "—"; IpDetail.Text = refreshing ? "Определяем…" : "Не удалось определить"; return; }
-        IpText.Text = o.Ip + (o.Country != null ? "  " + AllowList.Flag(o.Country) + " " + o.Country : "");
+        IpText.Text = o.Ip + (o.Country != null ? "   " + CountryName(o.Country) + " · " + o.Country : "");
         var parts = new List<string>();
         if (o.StunIp != null) parts.Add($"STUN · {o.StunMillis} мс");
         if (o.ProxyMode) parts.Add("HTTPS через системный прокси");
         else if (o.Trace?.Ip != null && o.Trace.Ip != o.StunIp) parts.Add("HTTPS видит " + o.Trace.Ip + (o.Trace.Country != null ? " " + o.Trace.Country : ""));
         IpDetail.Text = string.Join(" · ", parts);
+    }
+
+    /// <summary>Windows fonts have no flag emoji, so the country is shown by name.</summary>
+    static string CountryName(string code)
+    {
+        try { return new System.Globalization.RegionInfo(code).DisplayName; } catch { return code; }
+    }
+
+    /// <summary>One line in the style of the macOS cards: icon, name, value, coloured badge.</summary>
+    Border Row(ImageSource? icon, string? glyph, string name, string value, string badge, Color color)
+    {
+        var dock = new DockPanel();
+        var pill = new Border
+        {
+            CornerRadius = new CornerRadius(5), Padding = new Thickness(8, 1, 8, 2), VerticalAlignment = VerticalAlignment.Center,
+            Background = new SolidColorBrush(Color.FromArgb(0x24, color.R, color.G, color.B)),
+            Child = new TextBlock { Text = badge, Foreground = new SolidColorBrush(color), FontSize = 12 },
+        };
+        DockPanel.SetDock(pill, Dock.Right);
+        dock.Children.Add(pill);
+        FrameworkElement mark = icon != null
+            ? new Image { Source = icon, Width = 18, Height = 18 }
+            : new TextBlock { Text = glyph ?? "", FontFamily = (FontFamily)FindResource("IconFont"), FontSize = 15, Foreground = new SolidColorBrush(Mint) };
+        mark.Margin = new Thickness(0, 0, 9, 0);
+        mark.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(mark, Dock.Left);
+        dock.Children.Add(mark);
+        var label = new TextBlock { Text = name, Width = 96, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = name };
+        DockPanel.SetDock(label, Dock.Left);
+        dock.Children.Add(label);
+        dock.Children.Add(new TextBlock { Text = value, Foreground = (Brush)FindResource("Secondary"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+        return new Border { Style = (Style)FindResource("RowBox"), Child = dock };
     }
 
     void RenderServices()
@@ -192,29 +258,77 @@ public partial class MainWindow : Window
                 name = InstalledApps.DisplayName(exe);
                 value = general?.Ip ?? "—";
                 var ok = Protection.Running && general?.Ip != null && rules?.Allows(general.Ip, general.Country) == true;
-                (badge, color) = !Protection.Running ? ("общая проверка", Amber) : ok ? ("✓ общая проверка", Mint) : ("? общая проверка", Amber);
+                (badge, color) = !Protection.Running ? ("Общая проверка", Amber) : ok ? ("✓  Общая проверка", Mint) : ("?  Общая проверка", Amber);
             }
             else
             {
                 name = service.Name;
                 var s = seen.FirstOrDefault(x => x.Name == service.Name);
                 value = s?.Result.Ip ?? s?.Result.IPv6 ?? "—";
-                (badge, color) = s == null ? ("ожидание", Amber) : s.Verdict == true ? ("✓ через VPN", Mint) : s.Verdict == false ? ("✗ мимо VPN", Red) : ("нет ответа", Amber);
+                (badge, color) = s == null ? ("Ожидание", Amber) : s.Verdict == true ? ("✓  Разрешён", Mint) : s.Verdict == false ? ("✗  Чужой IP", Red) : ("?  Нет ответа", Amber);
             }
             if (!shown.Add(name)) continue;
-            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            var tag = new TextBlock { Text = badge, Foreground = new SolidColorBrush(color) };
-            DockPanel.SetDock(tag, Dock.Right);
-            row.Children.Add(tag);
-            var icon = new Image { Source = Icons.For(exe), Width = 18, Height = 18, Margin = new Thickness(0, 0, 8, 0) };
-            DockPanel.SetDock(icon, Dock.Left);
-            row.Children.Add(icon);
-            row.Children.Add(new TextBlock { Text = name, Width = 110, TextTrimming = TextTrimming.CharacterEllipsis });
-            row.Children.Add(new TextBlock { Text = value, Foreground = (Brush)FindResource("Secondary") });
-            ServiceRows.Children.Add(row);
+            ServiceRows.Children.Add(Row(Icons.For(exe), null, name, value, badge, color));
         }
         ServiceEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    void RenderLeaks()
+    {
+        LeakRows.Children.Clear();
+        // VPN
+        if (Settings.NoVpn) LeakRows.Children.Add(Row(null, "\uE72E", "VPN", "приложение", "—  Не используется", Amber));
+        else if (string.IsNullOrEmpty(Settings.Vpn)) LeakRows.Children.Add(Row(null, "\uE72E", "VPN", "—", "?  Не выбран", Amber));
+        else
+        {
+            var running = Protection.VpnRunning;
+            LeakRows.Children.Add(Row(Icons.For(Settings.Vpn), null, InstalledApps.DisplayName(Settings.Vpn), "VPN",
+                                      running ? "✓  Включён" : "✗  Не запущен", running ? Mint : Red));
+        }
+        // IPv6
+        var v6 = Protection.Running ? Protection.IPv6 : idleIPv6;
+        if (v6 is not { } state) LeakRows.Children.Add(Row(null, "\uE968", "IPv6", "—", "…  Проверка", Amber));
+        else
+        {
+            var value = state.Probe.Reachable == false ? "нет маршрута" : state.Probe.Country ?? state.Probe.Ip ?? "—";
+            var (badge, color) = state.Probe.Reachable == false ? ("✓  Закрыт", Mint)
+                : state.Verdict == true ? ("✓  Через VPN", Mint) : state.Verdict == false ? ("✗  Мимо VPN", Red) : ("?  Неизвестно", Amber);
+            LeakRows.Children.Add(Row(null, "\uE968", "IPv6", value, badge, color));
+        }
+        // DNS
+        var exit = (Protection.Running ? Protection.LastObservation : idleObservation)?.Country;
+        if (SystemProxy.Current().Enabled) LeakRows.Children.Add(Row(null, "\uE774", "DNS", "прокси", "✓  Через прокси", Mint));
+        else if (dnsState is not { } dns) LeakRows.Children.Add(Row(null, "\uE774", "DNS", "—", "…  Проверка", Amber));
+        else if (dns.Probe.ViaTunnel) LeakRows.Children.Add(Row(null, "\uE774", "DNS", "VPN-клиент", "✓  Через VPN", Mint));
+        else if (dns.Probe.Resolver == null) LeakRows.Children.Add(Row(null, "\uE774", "DNS", "—", "?  Неизвестно", Amber));
+        else if (dns.Country != null && exit != null && dns.Country == exit) LeakRows.Children.Add(Row(null, "\uE774", "DNS", dns.Country, "✓  Та же страна", Mint));
+        else if (dns.Country != null && exit != null) LeakRows.Children.Add(Row(null, "\uE774", "DNS", dns.Country, "⚠  Другая страна", Amber));
+        else LeakRows.Children.Add(Row(null, "\uE774", "DNS", dns.Country ?? "—", "?  Неизвестно", Amber));
+    }
+
+    /// <summary>DNS always from here; IPv6 from here only while protection is off (then the protection checks it).</summary>
+    async void RefreshLeaks()
+    {
+        if (leakRunning) return;
+        leakRunning = true;
+        var protecting = Protection.Running;
+        var dnsTask = LeakChecks.DnsAsync(TimeSpan.FromSeconds(4), CancellationToken.None);
+        var v6Task = protecting ? Task.FromResult<IPv6Probe?>(null) : LeakChecks.IPv6Async(TimeSpan.FromSeconds(4), CancellationToken.None)!;
+        await Task.WhenAll(dnsTask, v6Task);
+        var dns = dnsTask.Result;
+        string? dnsCountry = dns.Resolver != null && !dns.ViaTunnel ? await Protection.Geo.CountryAsync(dns.Resolver, CancellationToken.None) : null;
+        dnsState = (dns, dnsCountry);
+        if (v6Task.Result is { } probe)
+        {
+            if (probe.Ip != null && probe.Country == null) probe = probe with { Country = await Protection.Geo.CountryAsync(probe.Ip, CancellationToken.None) };
+            idleIPv6 = (probe, LeakChecks.IPv6Verdict(probe, AllowList.Parse(Settings.AllowList), idleObservation?.Country));
+        }
+        var line = $"leak_checks ipv6=[{(protecting ? Protection.IPv6?.Probe.Detail : idleIPv6?.Probe.Detail) ?? "-"}] dns=[{dns.Detail} country={dnsCountry ?? "?"}]";
+        if (line != lastLeakLog) { lastLeakLog = line; App.Log.Record(line); }
+        leakRunning = false;
+        RenderLeaks();
+    }
+    string lastLeakLog = "";
 
     void Refresh_Click(object sender, RoutedEventArgs e) => RefreshIdle();
 
@@ -238,6 +352,7 @@ public partial class MainWindow : Window
         App.Log.Record($"ip_measurement stun=[{stunIp ?? "none"}] https=[{traced.Detail}] proxy={(proxy.Enabled ? proxy.Summary : "none")}");
         refreshing = false;
         Render();
+        RefreshLeaks();
     }
 
     // MARK: apps page
@@ -444,14 +559,43 @@ public partial class MainWindow : Window
 
     // MARK: log page
 
+    static string Reason(string reason) => reason switch
+    {
+        "vpn_process_unavailable" => "VPN закрыт",
+        "network_unavailable" => "Нет сети",
+        "ipv4_mismatch" or "country_mismatch" => "Чужой IP или страна",
+        "service_ip_mismatch" => "Сервис видит чужой IP",
+        "ipv6_leak" => "Утечка IPv6",
+        "probe_pending" => "Смена сети, перепроверка",
+        "initializing" => "Включение защиты",
+        "stun_unavailable" or "probe_unavailable" or "stale_probe" => "Проверка не ответила",
+        "country_unknown" => "Страна неизвестна",
+        _ => reason,
+    };
+
+    static string Duration(double seconds) =>
+        seconds < 1 ? $"{seconds * 1000:0} мс" : seconds < 60 ? $"{seconds:0.#} с" : TimeSpan.FromSeconds(seconds).ToString(seconds >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
+
     void RenderStats()
     {
         List<PauseRecord> pauses;
         lock (Settings) pauses = Settings.Pauses.ToList();
         var today = pauses.Where(p => p.Started.Date == DateTime.Today).ToList();
         var week = pauses.Where(p => p.Started >= DateTime.Today.AddDays(-6)).ToList();
-        string Sum(List<PauseRecord> list) => list.Count == 0 ? "нет пауз" : $"{list.Count} пауз, всего {TimeSpan.FromSeconds(list.Sum(p => p.Seconds)):hh\\:mm\\:ss}";
-        StatsText.Text = $"Сегодня: {Sum(today)}. За 7 дней: {Sum(week)}. Журнал хранится в {App.Log.FilePath}.";
+        string Summary(List<PauseRecord> list) => list.Count == 0 ? "Пауз не было."
+            : $"Пауз: {list.Count}\nВсего: {Duration(list.Sum(p => p.Seconds))}\nСамая долгая: {Duration(list.Max(p => p.Seconds))}\nВ среднем: {Duration(list.Average(p => p.Seconds))}";
+        StatsToday.Text = Summary(today);
+        StatsWeek.Text = Summary(week);
+
+        StatsCauses.Children.Clear();
+        foreach (var group in week.GroupBy(p => Reason(p.Reason)).OrderByDescending(g => g.Count()))
+            StatsCauses.Children.Add(Row(null, "\uE7BA", group.Key, $"{group.Count()} × · {Duration(group.Sum(p => p.Seconds))}", $"{100.0 * group.Count() / week.Count:0}%", Amber));
+        if (week.Count == 0) StatsCauses.Children.Add(new TextBlock { Text = "Пауз за неделю не было.", Foreground = (Brush)FindResource("Secondary") });
+
+        StatsRecent.Children.Clear();
+        foreach (var p in pauses.AsEnumerable().Reverse().Take(30))
+            StatsRecent.Children.Add(Row(null, "\uE823", p.Started.ToString("dd.MM HH:mm:ss"), Reason(p.Reason), Duration(p.Seconds), p.Seconds > 10 ? Red : p.Seconds > 2 ? Amber : Mint));
+        if (pauses.Count == 0) StatsRecent.Children.Add(new TextBlock { Text = "Пока пусто.", Foreground = (Brush)FindResource("Secondary") });
     }
 
     void CopyLog_Click(object sender, RoutedEventArgs e)

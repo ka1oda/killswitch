@@ -168,3 +168,53 @@ public class ProxyRouteTests
     public void ParsesManualProxy(string input, string? expected) =>
         Assert.Equal(expected, ProxyRoute.Manual(input)?.ToString());
 }
+
+public class LeakCheckTests
+{
+    [Fact]
+    public void ReadsIPv6Trace()
+    {
+        var probe = LeakChecks.ParseIPv6("fl=1\nip=2001:db8::1\nloc=NL\n", true);
+        Assert.Equal("2001:db8::1", probe!.Ip);
+        Assert.Equal("NL", probe.Country);
+        Assert.Null(LeakChecks.ParseIPv6("ip=203.0.113.10\n", true));
+    }
+
+    [Fact]
+    public void JudgesIPv6()
+    {
+        var closed = new IPv6Probe(false, null, null, "no route");
+        var nl = new IPv6Probe(true, "2001:db8::1", "NL", "");
+        Assert.True(LeakChecks.IPv6Verdict(closed, AllowList.Parse("NL"), null));
+        Assert.True(LeakChecks.IPv6Verdict(nl, AllowList.Parse("NL"), null));
+        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("DE"), null));
+        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10"), "GE"));
+        Assert.Null(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10"), null));
+    }
+
+    [Theory]
+    [InlineData("198.18.0.1", true)]
+    [InlineData("10.0.0.1", true)]
+    [InlineData("172.20.1.1", true)]
+    [InlineData("100.64.0.1", true)]
+    [InlineData("172.70.141.72", false)]
+    [InlineData("8.8.8.8", false)]
+    public void RecognisesTunnelDns(string ip, bool expected) => Assert.Equal(expected, LeakChecks.IsPrivateOrFake(ip));
+
+    [Fact]
+    public async Task IPv6LeakPauses()
+    {
+        var verdicts = new List<Verdict>();
+        var env = new WatchEnvironment
+        {
+            VpnRunning = () => true, NetworkUp = () => true, Proxy = () => (false, "none"), Live = true,
+            StunProbe = _ => Task.FromResult<(string?, string, int)>(("203.0.113.10", "203.0.113.10", 5)),
+            IPv6 = _ => Task.FromResult(new IPv6Probe(true, "2001:db8::1", "RU", "2001:db8::1 loc=RU")),
+        };
+        var watch = new ConnectionWatch(env, "203.0.113.10, NL", new GeoCountry(new() { ["203.0.113.10"] = "NL" }), Array.Empty<AIService>());
+        watch.VerdictChanged += v => { lock (verdicts) verdicts.Add(v); };
+        using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(2500));
+        await watch.RunAsync(stop.Token);
+        lock (verdicts) Assert.Contains(verdicts, v => v.Allow == false && v.Reason == "ipv6_leak");
+    }
+}

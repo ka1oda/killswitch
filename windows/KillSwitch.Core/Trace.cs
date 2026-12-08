@@ -51,6 +51,27 @@ public static class Trace
         catch (Exception error) { return new(null, null, "error " + error.GetType().Name); }
     }
 
+    /// <summary>Plain GET for the leak checks. Closed: the address family has no route at all.</summary>
+    public static async Task<(string? Text, bool Closed, string Error)> GetTextAsync(Uri url, TimeSpan timeout, CancellationToken token)
+    {
+        try
+        {
+            using var client = NewClient(timeout);
+            using var reply = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
+            if (reply.StatusCode != HttpStatusCode.OK) return (null, false, "HTTP " + (int)reply.StatusCode);
+            var bytes = await reply.Content.ReadAsByteArrayAsync(token);
+            return bytes.Length > 4096 ? (null, false, "response too large") : (Encoding.UTF8.GetString(bytes), false, "");
+        }
+        catch (TaskCanceledException) when (!token.IsCancellationRequested) { return (null, false, "timeout"); }
+        catch (HttpRequestException error) when (error.InnerException is System.Net.Sockets.SocketException socket &&
+            socket.SocketErrorCode is System.Net.Sockets.SocketError.NetworkUnreachable or System.Net.Sockets.SocketError.HostUnreachable
+                or System.Net.Sockets.SocketError.AddressFamilyNotSupported or System.Net.Sockets.SocketError.HostNotFound
+                or System.Net.Sockets.SocketError.NoData)
+        { return (null, true, socket.SocketErrorCode.ToString()); }
+        catch (OperationCanceledException) { return (null, false, "cancelled"); }
+        catch (Exception error) { return (null, false, error.GetType().Name + " " + error.Message); }
+    }
+
     public static TraceResult Parse(string text, string? expectHost)
     {
         if (text.TrimStart().StartsWith('<')) return new(null, null, "HTML instead of trace");

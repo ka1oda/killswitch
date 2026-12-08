@@ -132,6 +132,12 @@ jobs:
           cat > notes.md <<NOTES
           ## macOS
 
+          Quick install or update (Terminal):
+
+              curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/install.sh | sh
+
+          Or manually:
+
           1. Download **KillSwitch-$v-macos.zip** below and unzip it.
           2. Move **KillSwitch** to the Applications folder.
           3. First launch: open the app. macOS will say it cannot verify the developer. Go to **System Settings → Privacy & Security** and click **Open Anyway**.
