@@ -1,18 +1,18 @@
 # Kill Switch for macOS: technical notes
 
-This document describes how Kill Switch works internally. For installation and setup, see the [main README](../README.md). The app interface is in Russian; UI labels are given in English with the original in parentheses where it helps to find them.
+This document describes how Kill Switch works internally. For installation and setup, see the [main README](../README.md). The app speaks English and Russian.
 
 ## Overview
 
-The main screen shows the IPv4 address that Google STUN sees for a UDP request from this Mac, plus the response time in milliseconds. Kill Switch sends an IPv4 STUN Binding Request to `stun.l.google.com:19302` at launch, whenever the network path changes, once a minute and when you click **Refresh IP** (Обновить IP). If no fresh answer arrives within the timeout, the screen shows "Could not determine" (Не удалось определить). With split routing, other apps and HTTPS traffic may use a different exit.
+The main screen shows the IPv4 address that Google STUN sees for a UDP request from this Mac, plus the response time in milliseconds. Kill Switch sends an IPv4 STUN Binding Request to `stun.l.google.com:19302` at launch, whenever the network path changes, once a minute and when you click **Refresh IP**. If no fresh answer arrives within the timeout, the screen shows "Could not determine". With split routing, other apps and HTTPS traffic may use a different exit.
 
-The sidebar holds the tabs: Protection (globe), Apps (four squares), Settings (gear), Log (line chart) and Statistics (bars). The window is resizable. **Copy log** (Скопировать журнал) copies a summary and the log (up to 300 events, local time).
+The sidebar holds the tabs: Protection (globe), Apps (four squares), Settings (gear), Log (line chart) and Statistics (bars). The window is resizable. **Copy log** copies a summary and the log (up to 300 events, local time).
 
-To turn protection on: connect the VPN, choose the apps to protect and the VPN client in Settings, click **Allow** (Разрешить) with the displayed address or enter allowed IPv4 addresses separated by commas, then click the switch on the main screen. Refreshing the measurement does not change the rule by itself. The SOCKS5 check was removed: in TUN mode apps do not go through the SOCKS port, so it was checking the wrong route.
+To turn protection on: connect the VPN, choose the apps to protect and the VPN client in Settings, click **Allow** with the displayed address or enter allowed IPv4 addresses separated by commas, then click the switch on the main screen. Refreshing the measurement does not change the rule by itself. The SOCKS5 check was removed: in TUN mode apps do not go through the SOCKS port, so it was checking the wrong route.
 
 Diagnostics for any selected `.app` take three snapshots of its TCP/UDP sockets via `nettop`. Processes of the current user and helpers inside the bundle are identified by executable path and start time. If no connections are visible, repeat the measurement during network activity. Local interfaces and remote addresses do not confirm the client's public address behind NAT or a proxy, and these observations never grant permission to resume an app.
 
-**Check IP and interfaces…** (Проверить IP и интерфейсы…) lists macOS interfaces, their local addresses, the external IPv4 and the current system route to the check host. It is a diagnostic tool only.
+**Check IP and interfaces…** lists macOS interfaces, their local addresses, the external IPv4 and the current system route to the check host. It is a diagnostic tool only.
 
 ON means local process control is running. Closing the window leaves it running. Quitting with ⌘Q or turning protection off resumes every process Kill Switch has paused.
 
@@ -24,7 +24,7 @@ When the VPN quits, the route disappears, an error occurs or the IP does not mat
 
 While there is no permission, the background guard periodically pauses current-user processes whose executables live inside the selected app bundles, including instances launched later. After a successful check they are resumed. Requests show the address of the diagnostic traffic; data may still leave during the moment a drop is being detected or over connections that were already open.
 
-The selected apps are remembered. Protection is turned on manually by default; **Turn on protection at launch** (Включать защиту при запуске Kill Switch) starts it automatically when a rule is configured. Until Kill Switch is running, processes are not controlled. If the interface crashes, the guard releases its own pauses when the control pipe closes. If the guard itself exits, the interface or the next launch restores processes from a local journal. Settings also have a **Restore processes** (Восстановить процессы) button. If the window is unavailable, run this from the folder with the build:
+The selected apps are remembered. Protection is turned on manually by default; **Turn on protection at launch** starts it automatically when a rule is configured. Until Kill Switch is running, processes are not controlled. If the interface crashes, the guard releases its own pauses when the control pipe closes. If the guard itself exits, the interface or the next launch restores processes from a local journal. Settings also have a **Restore processes** button. If the window is unavailable, run this from the folder with the build:
 
 ```sh
 ./KillSwitch.app/Contents/Helpers/KillSwitchGuard --recover
@@ -44,7 +44,7 @@ When a new day starts (at midnight or on the first event of the day), the in-app
 
 ## Checks, countries and proxy mode
 
-The **Allowed IPv4 and countries** (Разрешённые IPv4 и страны) field accepts IPv4 addresses and two-letter country codes separated by commas: `203.0.113.10, NL, DE`. **Allow &lt;IP&gt;** and **Allow country** add the current address or its country. The country of the STUN address is looked up via api.country.is (fallback: ipinfo.io) once per new IP and cached. If a country is needed for a decision but is still unknown, permission is not extended (`reason=country_unknown`).
+The **Allowed IPv4 and countries** field accepts IPv4 addresses and two-letter country codes separated by commas: `203.0.113.10, NL, DE`. **Allow &lt;IP&gt;** and **Allow country** add the current address or its country. The country of the STUN address is looked up via api.country.is (fallback: ipinfo.io) once per new IP and cached. If a country is needed for a decision but is still unknown, permission is not extended (`reason=country_unknown`).
 
 The main screen shows the IP and country seen by STUN (UDP) and by an HTTPS request to `https://1.1.1.1/cdn-cgi/trace` (the same path apps use). The HTTPS line appears when its address differs from STUN. While protection is off, it refreshes once a minute, on network changes and on **Refresh IP**. While protection is on, the line and the service icons take their data directly from the protection checks and are redrawn only when something changes; no separate requests are made for the screen.
 
@@ -69,13 +69,13 @@ Next to the **What IP services see** card on the main screen, the **Leak checks*
 
 Turning protection off (button, switch, menu bar icon, Dock), quitting (⌘Q, menu bar icon, Dock) while protection is on, and removing an app from the list while protection is on all require confirmation in an app-styled dialog. Quitting during macOS shutdown or restart is not blocked.
 
-**Launch Kill Switch at login** (Запускать Kill Switch при входе в macOS) registers the app as a login item (`SMAppService`); if macOS asks for approval, System Settings → Login Items opens.
+**Launch Kill Switch at login** registers the app as a login item (`SMAppService`); if macOS asks for approval, System Settings → Login Items opens.
 
 Apps can be added while protection is on: protection restarts with the new list (`protection_restart`).
 
 ## Multiple apps
 
-The **Apps** page lists every app in `/Applications` (including subfolders) and `~/Applications` with icons and toggles, a search field at the top, AI apps in a separate block, and **Other app…** (Другое приложение…) for apps in other folders. On the main screen, protected apps are shown as icons (name on hover, a click opens the page). All of them share one rule and one VPN and are paused together. The service check runs for each AI app in the list; if at least one service sees an address outside the rule, all apps are paused.
+The **Apps** page lists every app in `/Applications` (including subfolders) and `~/Applications` with icons and toggles, a search field at the top, AI apps in a separate block, and **Other app…** for apps in other folders. On the main screen, protected apps are shown as icons (name on hover, a click opens the page). All of them share one rule and one VPN and are paused together. The service check runs for each AI app in the list; if at least one service sees an address outside the rule, all apps are paused.
 
 ## Checks from the service itself
 

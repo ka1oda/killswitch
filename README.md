@@ -29,7 +29,7 @@ Kill Switch takes a different approach: **the selected apps are paused**. While 
 
 Only **the apps you choose** are affected. Everything else, including your browser and messengers, keeps working as usual.
 
-> The app interface is currently in Russian. Button names below are given in English with the original label in parentheses.
+> The app speaks English and Russian: it follows the system language, and you can switch it in Settings.
 
 ## Features
 
@@ -89,23 +89,23 @@ Kill Switch lives in the notification area (system tray). Closing the window kee
 
 ### 3. Setup
 
-1. In **Apps** (Приложения), turn on the apps you want to protect.
-2. In **Settings → Choose VPN…** (Настройки → Выбрать VPN…), select your VPN client (Happ, Hiddify, Clash Verge, v2rayN and others). If you connect through a SOCKS5/HTTP proxy or a VPN on your router instead of a VPN app, tick **Without a VPN app** (Без VPN-приложения): then only the IP checks decide.
-3. Connect the VPN and click **Allow &lt;IP&gt;** (Разрешить &lt;IP&gt;) or **Allow country** (Разрешить страну).
+1. In **Apps**, turn on the apps you want to protect.
+2. In **Settings → Choose VPN…**, select your VPN client (Happ, Hiddify, Clash Verge, v2rayN and others). If you connect through a SOCKS5/HTTP proxy or a VPN on your router instead of a VPN app, tick **Without a VPN app**: then only the IP checks decide.
+3. Connect the VPN and click **Allow &lt;IP&gt;** or **Allow country**.
 4. On the main screen, click the switch to **turn protection on**.
 
 For always-on protection, enable **Launch Kill Switch at login** and **Turn on protection at launch** in Settings.
 
-On Windows, choose the VPN client's `.exe` (for example in `C:\Program Files`), and add apps from the Start menu list or with **Other app…** (Другое приложение…).
+On Windows, choose the VPN client's `.exe` (for example in `C:\Program Files`), and add apps from the Start menu list or with **Other app…**.
 
 ## Statuses
 
 | Status | Meaning |
 |---|---|
-| 🟢 **Protection on** (Защита включена) | The VPN is connected, the IP matches your rules, apps are running |
-| 🟠 **Checking connection** (Проверяем соединение) | A check is in progress; apps are paused for now |
-| 🟠 **Apps paused** (Приложения на паузе) | The VPN dropped, the IP changed or a leak was found; waiting for the connection to recover |
-| 🔴 **Protection off** (Защита выключена) | Kill Switch is not controlling any apps |
+| 🟢 **Protection on** | The VPN is connected, the IP matches your rules, apps are running |
+| 🟠 **Checking connection** | A check is in progress; apps are paused for now |
+| 🟠 **Apps paused** | The VPN dropped, the IP changed or a leak was found; waiting for the connection to recover |
+| 🔴 **Protection off** | Kill Switch is not controlling any apps |
 
 ## Privacy
 

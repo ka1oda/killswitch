@@ -49,7 +49,7 @@ jobs:
 
       - name: Log UI checks
         run: |
-          swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
+          swiftc Source/macOS/Host/Localization.swift Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
             Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$RUNNER_TEMP/sidebar"
           "$RUNNER_TEMP/sidebar"
 

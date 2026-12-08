@@ -15,7 +15,7 @@ final class LocalMonitor {
     var onRecoveredAfterFailure: (() -> Void)?
     private(set) var armed = false
     private(set) var stopping = false
-    private(set) var message = "Локальная защита выключена."
+    private(set) var message = L("Локальная защита выключена.")
     private var control: FileHandle?
     private var watch: ConnectionWatch?
     private var paths: NWPathMonitor?
@@ -75,7 +75,7 @@ final class LocalMonitor {
         record("guard_started pid=\(process.processIdentifier)")
         worker = process
         control = commands.fileHandleForWriting
-        message = "Запускаем локальную защиту…"
+        message = L("Запускаем локальную защиту…")
         lastState = nil
         lastReport = ""
         changed()
@@ -168,9 +168,9 @@ final class LocalMonitor {
         lastState = byte
         armed = true
         switch byte {
-        case 71: message = "Контроль включён. VPN запущен, IP проверочного запроса разрешён."
-        case 80: message = "Контроль включён. Процессы приложения на паузе."
-        default: message = "Контроль включён. Ожидаем разрешённый IP. Новые процессы приложения будут приостановлены."
+        case 71: message = L("Контроль включён. VPN запущен, IP проверочного запроса разрешён.")
+        case 80: message = L("Контроль включён. Процессы приложения на паузе.")
+        default: message = L("Контроль включён. Ожидаем разрешённый IP. Новые процессы приложения будут приостановлены.")
         }
         if byte != 71 && !lastReport.isEmpty { message += "\n" + lastReport.components(separatedBy: "\n")[0] }
         changed()
@@ -187,7 +187,7 @@ final class LocalMonitor {
         record("guard_stopping")
         stopping = true
         armed = false
-        message = "Выключаем контроль и возобновляем процессы…"
+        message = L("Выключаем контроль и возобновляем процессы…")
         closeControl()
         changed()
     }
@@ -214,9 +214,9 @@ final class LocalMonitor {
         stopping = false
         record("guard_exited status=\(process.terminationStatus) detail=[\(detail)]")
         switch process.terminationStatus {
-        case 0: message = "Локальная защита выключена."
-        case 3: message = "Контроль уже запущен в другой копии Kill Switch."
-        default: message = "Фоновый процесс завершился (код " + String(process.terminationStatus) + "). " + detail
+        case 0: message = L("Локальная защита выключена.")
+        case 3: message = L("Контроль уже запущен в другой копии Kill Switch.")
+        default: message = L("Фоновый процесс завершился (код ") + String(process.terminationStatus) + "). " + detail
         }
         changed()
         if process.terminationStatus != 0 && process.terminationStatus != 3 { recover(afterFailure: true) }
@@ -226,7 +226,7 @@ final class LocalMonitor {
         guard !recovering, worker == nil else { return }
         record("recovery_started manual=\(userRequested)")
         recovering = true
-        if userRequested { recoveryResult = "Проверяем приостановленные процессы…" }
+        if userRequested { recoveryResult = L("Проверяем приостановленные процессы…") }
         changed()
         let recovery = Process()
         recovery.executableURL = helperURL
@@ -243,10 +243,10 @@ final class LocalMonitor {
                 self.record("recovery_finished status=\(process.terminationStatus) resumed=\(resumed)")
                 if userRequested {
                     if process.terminationStatus == 0, let count {
-                        self.recoveryResult = count == 0 ? "Приостановленных Kill Switch процессов нет." : "Возобновлено процессов: " + String(count)
+                        self.recoveryResult = count == 0 ? L("Приостановленных Kill Switch процессов нет.") : L("Возобновлено процессов: ") + String(count)
                     } else if process.terminationStatus == 3 {
-                        self.recoveryResult = "Контроль работает в другой копии Kill Switch."
-                    } else { self.recoveryResult = "Не удалось восстановить все процессы." }
+                        self.recoveryResult = L("Контроль работает в другой копии Kill Switch.")
+                    } else { self.recoveryResult = L("Не удалось восстановить все процессы.") }
                 }
                 if process.terminationStatus == 0 && afterFailure, let restart = self.onRecoveredAfterFailure {
                     self.changed()
@@ -254,13 +254,13 @@ final class LocalMonitor {
                     return
                 }
                 if process.terminationStatus == 0 && !afterFailure {
-                    self.message = "Локальная защита выключена."
+                    self.message = L("Локальная защита выключена.")
                 } else if process.terminationStatus == 0 {
-                    self.message = "Ошибка локального контроля. Выполнено восстановление. Можно включить повторно."
+                    self.message = L("Ошибка локального контроля. Выполнено восстановление. Можно включить повторно.")
                 } else if process.terminationStatus == 3 {
-                    self.message = "Контроль уже запущен в другой копии Kill Switch."
+                    self.message = L("Контроль уже запущен в другой копии Kill Switch.")
                 } else if process.terminationStatus != 0 {
-                    self.message = "Не удалось восстановить процессы. Повторите восстановление в настройках."
+                    self.message = L("Не удалось восстановить процессы. Повторите восстановление в настройках.")
                 }
                 self.changed()
             }
@@ -300,68 +300,17 @@ enum PauseHistory {
     static func group(_ cause: String) -> String {
         let reason = cause.hasPrefix("reason=") ? String(cause.dropFirst(7)) : cause
         switch reason {
-        case "stun_unavailable", "probe_unavailable", "stale_probe": return "VPN не отвечал"
-        case "probe_pending": return "Смена сети или VPN"
-        case "network_unavailable": return "Нет сети / сон"
-        case "vpn_process_unavailable": return "VPN закрыт"
-        case "ipv4_mismatch", "country_mismatch", "https_ipv4_mismatch", "socks_ipv4_mismatch": return "Чужой IP или страна"
-        case "service_ip_mismatch": return "Сервис видит чужой IP"
-        case "ipv6_leak": return "Утечка через IPv6"
-        case "country_unknown": return "Страна не определена"
-        case "initializing": return "Включение защиты"
+        case "stun_unavailable", "probe_unavailable", "stale_probe": return L("VPN не отвечал")
+        case "probe_pending": return L("Смена сети или VPN")
+        case "network_unavailable": return L("Нет сети / сон")
+        case "vpn_process_unavailable": return L("VPN закрыт")
+        case "ipv4_mismatch", "country_mismatch", "https_ipv4_mismatch", "socks_ipv4_mismatch": return L("Чужой IP или страна")
+        case "service_ip_mismatch": return L("Сервис видит чужой IP")
+        case "ipv6_leak": return L("Утечка через IPv6")
+        case "country_unknown": return L("Страна не определена")
+        case "initializing": return L("Включение защиты")
         default: return reason
         }
     }
-
-    static func render() -> NSAttributedString {
-        let records = load()
-        let text = NSMutableAttributedString()
-        let body = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        let head = NSFont.systemFont(ofSize: 15, weight: .semibold)
-        func line(_ value: String, _ font: NSFont? = nil, _ color: NSColor = .labelColor) {
-            text.append(NSAttributedString(string: value + "\n", attributes: [.font: font ?? body, .foregroundColor: color]))
-        }
-        func seconds(_ ms: Int) -> String { String(format: "%.1f с", Double(ms) / 1000) }
-        func summary(_ items: [PauseRecord]) -> String {
-            guard !items.isEmpty else { return "пауз не было" }
-            let total = items.reduce(0) { $0 + $1.ms }
-            return "\(items.count) пауз · всего \(seconds(total)) · самая длинная \(seconds(items.map { $0.ms }.max() ?? 0))"
-                + " · в среднем \(seconds(total / items.count))"
-        }
-        let calendar = Calendar.current
-        let today = records.filter { calendar.isDateInToday($0.end) }
-        let weekStart = calendar.date(byAdding: .day, value: -7, to: Date()) ?? Date()
-        let week = records.filter { $0.end >= weekStart }
-
-        line("Сегодня", head)
-        line(summary(today))
-        line("")
-        line("7 дней", head)
-        line(summary(week))
-        line("")
-        line("Причины пауз за 7 дней", head)
-        if week.isEmpty { line("—", body, .secondaryLabelColor) }
-        var groups: [String: (count: Int, ms: Int)] = [:]
-        for item in week {
-            let name = group(item.cause)
-            groups[name] = ((groups[name]?.count ?? 0) + 1, (groups[name]?.ms ?? 0) + item.ms)
-        }
-        for (name, value) in groups.sorted(by: { $0.value.ms > $1.value.ms }) {
-            let padded = name.padding(toLength: max(name.count, 26), withPad: " ", startingAt: 0)
-            line("\(padded) \(value.count) × · \(seconds(value.ms))")
-        }
-        line("")
-        line("Последние паузы", head)
-        if records.isEmpty { line("Пока пусто. Паузы появятся здесь, когда защита сработает.", body, .secondaryLabelColor) }
-        let format = DateFormatter()
-        format.dateFormat = "dd.MM HH:mm:ss"
-        for item in records.suffix(30).reversed() {
-            line("\(format.string(from: item.end))  \(seconds(item.ms).padding(toLength: 8, withPad: " ", startingAt: 0))  \(group(item.cause)) · \(item.app)")
-        }
-        if let first = records.first {
-            line("")
-            line("Всего в истории: \(records.count) пауз с \(format.string(from: first.end))", body, .secondaryLabelColor)
-        }
-        return text
-    }
 }
+

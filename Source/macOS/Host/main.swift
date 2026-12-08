@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @preconcurrency OSSystemExtensionRequestDelegate {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 844, height: 545),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    let selection = NSTextField(wrappingLabelWithString: "Приложение не выбрано")
+    let selection = NSTextField(wrappingLabelWithString: L("Приложение не выбрано"))
     let status = NSTextField(wrappingLabelWithString: "")
     private let reportWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 460),
         styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
@@ -18,7 +18,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     private let trayStatus = NSMenuItem()
     private let traySelection = NSMenuItem()
     private let trayAddress = NSMenuItem()
-    private let trayChoose = NSMenuItem(title: "Выбрать приложения…", action: #selector(showAppsPage), keyEquivalent: "")
+    private let trayChoose = NSMenuItem(title: L("Выбрать приложения…"), action: #selector(showAppsPage), keyEquivalent: "")
     private lazy var onIcon = makeIndicator(position: .on)
     private lazy var offIcon = makeIndicator(position: .off)
     private lazy var checkingIcon = makeIndicator(position: .checking)
@@ -30,7 +30,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     private var toggle: RockerButton!
     private let sidebar = ActivitySidebar(frame: .zero)
     private let website = WebsiteAddress()
-    private let websiteLabel = NSTextField(labelWithString: "Проверяем IPv4…")
+    private let websiteLabel = NSTextField(labelWithString: L("Проверяем IPv4…"))
     private var blockerCode = ""
     private var startBlocker = ""
     private let actionLabel = NSTextField(labelWithString: "")
@@ -66,14 +66,14 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     private let appSearch = NSSearchField()
     private let appsHint = NSTextField(wrappingLabelWithString: "")
     private var appSwitches: [NSSwitch] = []
-    private let vpnLabel = NSTextField(labelWithString: "VPN не выбран")
+    private let vpnLabel = NSTextField(labelWithString: L("VPN не выбран"))
     private var vpnURL: URL?
     private let ipField = NSTextField(string: "")
     private let ruleHint = NSTextField(wrappingLabelWithString: "")
     private var vpnButton: NSButton!
     private let useCurrent = NSButton()
     private let useCountry = NSButton()
-    private var stunText = "Проверяем…"
+    private var stunText = L("Проверяем…")
     private var stunTime = ""
     private var stunCountry: String?
     private var traceResult: TraceResult?
@@ -92,6 +92,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     /// Work without a VPN app (SOCKS/HTTP proxy, router VPN): only the IP checks decide.
     private var noVPN: Bool { noVPNButton?.state == .on }
     private var autoRestarts: [Date] = []
+    private let languagePopup = NSPopUpButton(frame: .zero, pullsDown: false)
     var compare: NSButton!
     var choose: NSButton!
     var enable: NSButton!
@@ -122,7 +123,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             panel.titlebarAppearsTransparent = true
             panel.isReleasedWhenClosed = false
         }
-        reportWindow.title = "Сетевые интерфейсы и маршруты"
+        reportWindow.title = L("Сетевые интерфейсы и маршруты")
         reportWindow.contentView = reportScroll
         if let text = reportScroll.documentView as? NSTextView {
             text.isEditable = false
@@ -131,17 +132,17 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         }
         reportWindow.center()
-        let detail = NSTextField(wrappingLabelWithString: "Kill Switch приостанавливает процессы выбранного приложения при потере VPN. Сетевые пакеты могут пройти до паузы.")
+        let detail = NSTextField(wrappingLabelWithString: L("Kill Switch приостанавливает процессы выбранного приложения при потере VPN. Сетевые пакеты могут пройти до паузы."))
         detail.textColor = .secondaryLabelColor
         let defaults = UserDefaults.standard
         ipField.stringValue = defaults.string(forKey: "AllowedExitIPv4List")
             ?? defaults.string(forKey: "AllowedExitIPv4") ?? ""
         ipField.placeholderString = "203.0.113.10, NL, DE"
-        ipField.setAccessibilityLabel("Разрешённые IPv4 и коды стран через запятую")
-        ipField.toolTip = "IPv4-адреса и/или двухбуквенные коды стран через запятую, например: 203.0.113.10, NL, DE"
+        ipField.setAccessibilityLabel(L("Разрешённые IPv4 и коды стран через запятую"))
+        ipField.toolTip = L("IPv4-адреса и/или двухбуквенные коды стран через запятую, например: 203.0.113.10, NL, DE")
         ipField.delegate = self
         ipField.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        let ipRow = NSStackView(views: [NSTextField(labelWithString: "Разрешённые IPv4 и страны (например: 203.0.113.10, NL)"), ipField])
+        let ipRow = NSStackView(views: [NSTextField(labelWithString: L("Разрешённые IPv4 и страны (например: 203.0.113.10, NL)")), ipField])
         ipRow.orientation = .vertical
         ipRow.alignment = .leading
         useCurrent.target = self
@@ -152,8 +153,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         useCountry.bezelStyle = .rounded
         let allowRow = NSStackView(views: [useCurrent, useCountry])
         ipRow.addArrangedSubview(allowRow)
-        vpnButton = NSButton(title: "Выбрать VPN…", target: self, action: #selector(selectVPN))
-        noVPNButton = NSButton(checkboxWithTitle: "Без VPN-приложения: проверять только IP (SOCKS5/HTTP-прокси, VPN на роутере)",
+        vpnButton = NSButton(title: L("Выбрать VPN…"), target: self, action: #selector(selectVPN))
+        noVPNButton = NSButton(checkboxWithTitle: L("Без VPN-приложения: проверять только IP (SOCKS5/HTTP-прокси, VPN на роутере)"),
                                target: self, action: #selector(saveNoVPN))
         noVPNButton.state = defaults.bool(forKey: "NoVPNApp") ? .on : .off
         if let path = defaults.string(forKey: "VPNApplicationPath") {
@@ -161,21 +162,28 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         } else {
             vpnURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.happ.www")
         }
-        socksButton = NSButton(checkboxWithTitle: "Дополнительно сверять HTTPS-IP через SOCKS5 (127.0.0.1:10808)",
+        socksButton = NSButton(checkboxWithTitle: L("Дополнительно сверять HTTPS-IP через SOCKS5 (127.0.0.1:10808)"),
                                target: self, action: #selector(saveRouteMode))
         // SOCKS5 check removed from the UI: with a TUN VPN apps do not use the SOCKS port,
         // so it checked a path the protected app never takes. Old saved "on" is ignored.
         defaults.removeObject(forKey: "CheckHappSOCKS")
         socksButton.state = .off
-        launchButton = NSButton(checkboxWithTitle: "Включать защиту при запуске Kill Switch",
+        launchButton = NSButton(checkboxWithTitle: L("Включать защиту при запуске Kill Switch"),
                                 target: self, action: #selector(saveLaunchMode))
         launchButton.isHidden = provisioned
         launchButton.state = defaults.bool(forKey: "ArmOnLaunch") ? .on : .off
-        loginButton = NSButton(checkboxWithTitle: "Запускать Kill Switch при входе в macOS",
+        loginButton = NSButton(checkboxWithTitle: L("Запускать Kill Switch при входе в macOS"),
                                target: self, action: #selector(toggleLoginItem))
         loginButton.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let launchRow = NSStackView(views: [launchButton, loginButton])
         launchRow.spacing = 18
+        languagePopup.addItems(withTitles: [L("Как в системе"), "Русский", "English"])
+        let savedLanguage = defaults.string(forKey: Lang.key) ?? "auto"
+        languagePopup.selectItem(at: savedLanguage == "ru" ? 1 : savedLanguage == "en" ? 2 : 0)
+        languagePopup.target = self
+        languagePopup.action = #selector(selectLanguage)
+        let languageRow = NSStackView(views: [NSTextField(labelWithString: L("Язык интерфейса:")), languagePopup])
+        languageRow.spacing = 8
         vpnIcon.widthAnchor.constraint(equalToConstant: 20).isActive = true
         vpnIcon.heightAnchor.constraint(equalToConstant: 20).isActive = true
         vpnLabel.font = .systemFont(ofSize: 13, weight: .semibold)
@@ -200,16 +208,16 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         local.onObserved = { [weak self] stun, country, trace in self?.liveObserved(stun: stun, country: country, trace: trace) }
         local.onService = { [weak self] name, host, result in self?.liveService(name: name, host: host, result: result) }
         local.onIPv6 = { [weak self] probe, verdict in self?.liveIPv6(probe, verdict) }
-        choose = NSButton(title: "Выбрать приложения…", target: self, action: #selector(showAppsPage))
-        enable = NSButton(title: "Включить системный фильтр", target: self, action: #selector(activate))
-        remove = NSButton(title: "Удалить фильтр", target: self, action: #selector(uninstall))
+        choose = NSButton(title: L("Выбрать приложения…"), target: self, action: #selector(showAppsPage))
+        enable = NSButton(title: L("Включить системный фильтр"), target: self, action: #selector(activate))
+        remove = NSButton(title: L("Удалить фильтр"), target: self, action: #selector(uninstall))
         let row = NSStackView(views: [enable, remove])
-        compare = NSButton(title: "Проверить IP и интерфейсы…", target: self, action: #selector(compareRoutes))
-        let recover = NSButton(title: "Восстановить процессы", target: self, action: #selector(recoverLocal))
+        compare = NSButton(title: L("Проверить IP и интерфейсы…"), target: self, action: #selector(compareRoutes))
+        let recover = NSButton(title: L("Восстановить процессы"), target: self, action: #selector(recoverLocal))
         recoveryButton = recover
         let vpnControls = NSStackView(views: [vpnButton, noVPNButton])
         vpnControls.spacing = 14
-        var views: [NSView] = [detail, selection, choose, vpnRow, vpnControls, ipRow, ruleHint, launchRow]
+        var views: [NSView] = [detail, selection, choose, vpnRow, vpnControls, ipRow, ruleHint, launchRow, languageRow]
         if provisioned { views += [row, status] }
         views += [compare, recover, recoveryText]
         let stack = NSStackView(views: views)
@@ -240,7 +248,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         window.isReleasedWhenClosed = false
         window.center()
         sidebar.summary = { [weak self] in self?.summary() ?? "" }
-        sidebar.statsContent = { PauseHistory.render() }
+        sidebar.statsPage = { StatsPage.build() }
         if UserDefaults.standard.bool(forKey: "SessionOpen") {
             sidebar.record("previous_session_ended_unexpectedly (no app_exiting: crash, force quit or power loss)")
         }
@@ -306,13 +314,13 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let toggleItem = menu.addItem(withTitle: local.worker == nil ? "Включить защиту" : "Выключить защиту",
+        let toggleItem = menu.addItem(withTitle: local.worker == nil ? L("Включить защиту") : L("Выключить защиту"),
                                       action: #selector(toggleLocal), keyEquivalent: "")
         toggleItem.target = self
         toggleItem.isEnabled = !local.stopping
-        menu.addItem(withTitle: "Открыть " + Self.appTitle, action: #selector(showDashboard), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Настройки…", action: #selector(showSettings), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Показать значок в строке меню", action: #selector(restoreMenuIcon), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Открыть ") + Self.appTitle, action: #selector(showDashboard), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Настройки…"), action: #selector(showSettings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: L("Показать значок в строке меню"), action: #selector(restoreMenuIcon), keyEquivalent: "").target = self
         return menu
     }
 
@@ -462,13 +470,13 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         let appMenu = NSMenu()
         let root = bar.addItem(withTitle: "Kill Switch", action: nil, keyEquivalent: "")
         root.submenu = appMenu
-        appMenu.addItem(withTitle: "Настройки…", action: #selector(showSettings), keyEquivalent: ",").target = self
-        appMenu.addItem(withTitle: "Выйти из Kill Switch", action: #selector(quitApp), keyEquivalent: "q").target = self
-        let edit = NSMenu(title: "Правка")
-        let editItem = bar.addItem(withTitle: "Правка", action: nil, keyEquivalent: "")
+        appMenu.addItem(withTitle: L("Настройки…"), action: #selector(showSettings), keyEquivalent: ",").target = self
+        appMenu.addItem(withTitle: L("Выйти из Kill Switch"), action: #selector(quitApp), keyEquivalent: "q").target = self
+        let edit = NSMenu(title: L("Правка"))
+        let editItem = bar.addItem(withTitle: L("Правка"), action: nil, keyEquivalent: "")
         editItem.submenu = edit
-        for (name, action, key) in [("Вырезать", "cut:", "x"), ("Скопировать", "copy:", "c"),
-                                    ("Вставить", "paste:", "v"), ("Выбрать всё", "selectAll:", "a")] {
+        for (name, action, key) in [(L("Вырезать"), "cut:", "x"), (L("Скопировать"), "copy:", "c"),
+                                    (L("Вставить"), "paste:", "v"), (L("Выбрать всё"), "selectAll:", "a")] {
             edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
         }
         NSApp.mainMenu = bar
@@ -488,7 +496,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     private func buildDashboard() {
         window.contentView = sidebar
         let content = sidebar.dashboard
-        let refreshIP = NSButton(title: "Обновить IP", target: self, action: #selector(refreshWebsite))
+        let refreshIP = NSButton(title: L("Обновить IP"), target: self, action: #selector(refreshWebsite))
         let addressInfo = NSStackView(views: [websiteLabel, countryLabel])
         addressInfo.orientation = .vertical
         addressInfo.alignment = .leading
@@ -535,13 +543,13 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         serviceRows.orientation = .vertical
         serviceRows.alignment = .width
         serviceRows.spacing = 6
-        let external = card("Внешний IPv4", addressRow)
-        let services = card("Какой IP видят приложения", serviceRows)
+        let external = card(L("Внешний IPv4"), addressRow)
+        let services = card(L("Какой IP видят приложения"), serviceRows)
         leakRows.orientation = .vertical
         leakRows.alignment = .width
         leakRows.spacing = 6
         leakRows.setHuggingPriority(.defaultLow, for: .vertical)
-        let leaks = card("Проверки утечек", leakRows)
+        let leaks = card(L("Проверки утечек"), leakRows)
         actionLabel.font = .systemFont(ofSize: 23, weight: .semibold)
         vpnCaption.textColor = .secondaryLabelColor
         localStatus.textColor = .secondaryLabelColor
@@ -658,7 +666,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
         // VPN
         if noVPN {
-            lines.append((symbol("lock.shield"), "VPN", "приложение", "—  Не используется", .secondaryLabelColor))
+            lines.append((symbol("lock.shield"), "VPN", L("приложение"), L("—  Не используется"), .secondaryLabelColor))
         } else if let vpnURL {
             // Scanning all processes is not free: reuse the answer for 2 s.
             if vpnRunningCache.map({ Date().timeIntervalSince($0.at) > 2 }) ?? true {
@@ -667,36 +675,36 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             }
             let running = vpnRunningCache?.running == true
             lines.append((Self.icon(vpnURL, size: 19), vpnURL.deletingPathExtension().lastPathComponent, "VPN",
-                          running ? "✓  Включён" : "✗  Не запущен", running ? SwitchFace.mint : .systemRed))
+                          running ? L("✓  Включён") : L("✗  Не запущен"), running ? SwitchFace.mint : .systemRed))
         } else {
-            lines.append((symbol("lock.shield"), "VPN", "—", "?  Не выбран", .secondaryLabelColor))
+            lines.append((symbol("lock.shield"), "VPN", "—", L("?  Не выбран"), .secondaryLabelColor))
         }
         // IPv6
         let ipv6Icon = symbol("network")
         switch ipv6State {
         case nil:
-            lines.append((ipv6Icon, "IPv6", "—", "…  Проверка", .secondaryLabelColor))
+            lines.append((ipv6Icon, "IPv6", "—", L("…  Проверка"), .secondaryLabelColor))
         case let state?:
-            let value = state.probe.reachable == false ? "нет маршрута" : place(state.probe.country)
-            if state.probe.reachable == false { lines.append((ipv6Icon, "IPv6", value, "✓  Закрыт", SwitchFace.mint)) }
-            else if state.verdict == true { lines.append((ipv6Icon, "IPv6", value, "✓  Через VPN", SwitchFace.mint)) }
-            else if state.verdict == false { lines.append((ipv6Icon, "IPv6", value, "✗  Мимо VPN", .systemRed)) }
-            else { lines.append((ipv6Icon, "IPv6", value, "?  Неизвестно", .secondaryLabelColor)) }
+            let value = state.probe.reachable == false ? L("нет маршрута") : place(state.probe.country)
+            if state.probe.reachable == false { lines.append((ipv6Icon, "IPv6", value, L("✓  Закрыт"), SwitchFace.mint)) }
+            else if state.verdict == true { lines.append((ipv6Icon, "IPv6", value, L("✓  Через VPN"), SwitchFace.mint)) }
+            else if state.verdict == false { lines.append((ipv6Icon, "IPv6", value, L("✗  Мимо VPN"), .systemRed)) }
+            else { lines.append((ipv6Icon, "IPv6", value, L("?  Неизвестно"), .secondaryLabelColor)) }
         }
         // DNS
         let dnsIcon = symbol("server.rack")
         let exit = measuredCountry
         if SystemProxy.current().enabled {
-            lines.append((dnsIcon, "DNS", "прокси", "✓  Через прокси", SwitchFace.mint))
+            lines.append((dnsIcon, "DNS", L("прокси"), L("✓  Через прокси"), SwitchFace.mint))
         } else if let state = dnsState {
-            let value = state.probe.viaTunnel ? "VPN-клиент" : place(state.country)
-            if state.probe.viaTunnel { lines.append((dnsIcon, "DNS", value, "✓  Через VPN", SwitchFace.mint)) }
-            else if state.probe.resolver == nil { lines.append((dnsIcon, "DNS", "—", "?  Неизвестно", .secondaryLabelColor)) }
-            else if let country = state.country, let exit, country == exit { lines.append((dnsIcon, "DNS", value, "✓  Та же страна", SwitchFace.mint)) }
-            else if state.country != nil, exit != nil { lines.append((dnsIcon, "DNS", value, "⚠  Другая страна", .systemOrange)) }
-            else { lines.append((dnsIcon, "DNS", value, "?  Неизвестно", .secondaryLabelColor)) }
+            let value = state.probe.viaTunnel ? L("VPN-клиент") : place(state.country)
+            if state.probe.viaTunnel { lines.append((dnsIcon, "DNS", value, L("✓  Через VPN"), SwitchFace.mint)) }
+            else if state.probe.resolver == nil { lines.append((dnsIcon, "DNS", "—", L("?  Неизвестно"), .secondaryLabelColor)) }
+            else if let country = state.country, let exit, country == exit { lines.append((dnsIcon, "DNS", value, L("✓  Та же страна"), SwitchFace.mint)) }
+            else if state.country != nil, exit != nil { lines.append((dnsIcon, "DNS", value, L("⚠  Другая страна"), .systemOrange)) }
+            else { lines.append((dnsIcon, "DNS", value, L("?  Неизвестно"), .secondaryLabelColor)) }
         } else {
-            lines.append((dnsIcon, "DNS", "—", "…  Проверка", .secondaryLabelColor))
+            lines.append((dnsIcon, "DNS", "—", L("…  Проверка"), .secondaryLabelColor))
         }
 
         let signature = lines.map { [$0.name, $0.value, $0.status].joined(separator: "|") }
@@ -731,7 +739,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             row.heightAnchor.constraint(equalToConstant: 28).isActive = true
             leakRows.addArrangedSubview(row)
         }
-        leakRows.toolTip = "Утечка IPv6 ставит приложения на паузу. DNS в другой стране — предупреждение."
+        leakRows.toolTip = L("Утечка IPv6 ставит приложения на паузу. DNS в другой стране — предупреждение.")
     }
 
     private func displayServiceRows(rule: AllowList?) {
@@ -745,29 +753,29 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
                 icons[name] = url
                 let ip = measuredIP ?? "—"
                 if local.worker == nil {
-                    lines.append((name, ip, "Общая проверка", .secondaryLabelColor))
+                    lines.append((name, ip, L("Общая проверка"), .secondaryLabelColor))
                 } else if let measured = measuredIP, rule?.allows(ip: measured, country: measuredCountry) == true {
-                    lines.append((name, ip, "✓  Общая проверка", SwitchFace.mint))
+                    lines.append((name, ip, L("✓  Общая проверка"), SwitchFace.mint))
                 } else {
-                    lines.append((name, ip, "?  Общая проверка", .secondaryLabelColor))
+                    lines.append((name, ip, L("?  Общая проверка"), .secondaryLabelColor))
                 }
                 continue
             }
             guard !lines.contains(where: { $0.0 == service.name }) else { continue }
             icons[service.name] = url
             guard let seen = serviceResults.first(where: { $0.name == service.name }) else {
-                lines.append((service.name, "—", "Ожидание", .secondaryLabelColor))
+                lines.append((service.name, "—", L("Ожидание"), .secondaryLabelColor))
                 continue
             }
             guard let ip = seen.result.ip else {
-                lines.append((service.name, "—", "?  Нет ответа", .secondaryLabelColor))
+                lines.append((service.name, "—", L("?  Нет ответа"), .secondaryLabelColor))
                 continue
             }
             let allowed = rule?.allows(ip: ip, country: seen.result.country ?? GeoCountry.shared.cached(ip))
             switch allowed {
-            case true?: lines.append((service.name, ip, "✓  Разрешён", SwitchFace.mint))
-            case false?: lines.append((service.name, ip, "✗  Чужой IP", .systemRed))
-            case nil: lines.append((service.name, ip, rule == nil ? "Без правила" : "?  Страна неизвестна", .secondaryLabelColor))
+            case true?: lines.append((service.name, ip, L("✓  Разрешён"), SwitchFace.mint))
+            case false?: lines.append((service.name, ip, L("✗  Чужой IP"), .systemRed))
+            case nil: lines.append((service.name, ip, rule == nil ? L("Без правила") : L("?  Страна неизвестна"), .secondaryLabelColor))
             }
         }
         let signature = lines.map { [$0.0, $0.1, $0.2].joined(separator: "|") }
@@ -780,7 +788,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         serviceHeight?.isActive = true
         serviceRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if lines.isEmpty {
-            let empty = NSTextField(labelWithString: "Выберите приложения для защиты.")
+            let empty = NSTextField(labelWithString: L("Выберите приложения для защиты."))
             empty.textColor = .secondaryLabelColor
             empty.heightAnchor.constraint(equalToConstant: 28).isActive = true
             serviceRows.addArrangedSubview(empty)
@@ -824,7 +832,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         var parts: [String] = []
         let proxy = SystemProxy.current()
         if proxy.enabled {
-            parts.append("IPv4: " + (traceResult?.ip.map { Self.place($0, traceResult?.country) } ?? (traceRunning ? "…" : "нет ответа")) + " (через прокси)")
+            parts.append("IPv4: " + (traceResult?.ip.map { Self.place($0, traceResult?.country) } ?? (traceRunning ? "…" : L("нет ответа"))) + L(" (через прокси)"))
         } else {
             parts.append("IPv4: " + (currentStunIP.map { Self.place($0, stunCountry) } ?? stunText))
             // A different HTTPS exit is worth seeing (VPN routes UDP and TCP differently); the same one is not.
@@ -838,19 +846,19 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         flagLabel.stringValue = country.map(AllowList.flag) ?? ""
         flagLabel.isHidden = country == nil
         var details = country.map { [Locale(identifier: "ru").localizedString(forRegionCode: $0) ?? $0, $0] } ?? []
-        if proxy.enabled { details.append("Через прокси") }
+        if proxy.enabled { details.append(L("Через прокси")) }
         details.append(contentsOf: parts.dropFirst())
         countryLabel.stringValue = details.joined(separator: " · ")
         trayAddress.title = parts.joined(separator: " · ")
         refreshTrayTooltip()
         var tip = ["STUN (UDP): " + (currentStunIP.map { Self.place($0, stunCountry) } ?? stunText),
                    "HTTPS (" + IPDiagnostics.traceURL.host! + "): " + (traceResult?.detail ?? "—"),
-                   "Системный прокси: " + proxy.summary]
-        for seen in serviceResults { tip.append(seen.name + " (" + seen.host + ") видит: " + seen.result.detail) }
+                   L("Системный прокси: ") + proxy.summary]
+        for seen in serviceResults { tip.append(seen.name + " (" + seen.host + L(") видит: ") + seen.result.detail) }
         if local.worker != nil {
-            tip.append("Обновляется защитой в реальном времени" + (liveTime.isEmpty ? "" : ", последнее изменение: " + liveTime))
+            tip.append(L("Обновляется защитой в реальном времени") + (liveTime.isEmpty ? "" : L(", последнее изменение: ") + liveTime))
         } else if !stunTime.isEmpty {
-            tip.append("Проверено: " + stunTime + " (обновляется раз в минуту, при смене сети и по кнопке)")
+            tip.append(L("Проверено: ") + stunTime + L(" (обновляется раз в минуту, при смене сети и по кнопке)"))
         }
         websiteLabel.toolTip = tip.joined(separator: "\n")
         refresh()
@@ -967,15 +975,16 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     @objc private func toggleLocal() {
         if local.worker != nil {
-            // Nothing to protect right now: no question, just turn it off.
-            guard protectedAppRunning else {
-                sidebar.record("protection_off reason=user no_protected_app_running")
+            // No app selected: nothing to protect, no question. Otherwise always ask — a stray click must
+            // not switch protection off.
+            guard !selectedURLs.isEmpty else {
+                sidebar.record("protection_off reason=user no_apps_selected")
                 local.stop()
                 return
             }
-            confirm(title: "Выключить защиту?",
-                    message: "Приложения из списка перестанут ставиться на паузу, если VPN оборвётся или IP сменится.",
-                    action: "Выключить") { [weak self] in
+            confirm(title: L("Выключить защиту?"),
+                    message: L("Приложения из списка перестанут ставиться на паузу, если VPN оборвётся или IP сменится."),
+                    action: L("Выключить")) { [weak self] in
                 self?.sidebar.record("protection_off_confirmed")
                 self?.local.stop()
             }
@@ -1020,14 +1029,14 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     // Quit: Cmd+Q, menu bar icon, Dock. Asks only while protection runs; never blocks logout or shutdown.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitConfirmed || local.worker == nil || !protectedAppRunning || Self.systemIsQuitting() { return .terminateNow }
+        if quitConfirmed || local.worker == nil || selectedURLs.isEmpty || Self.systemIsQuitting() { return .terminateNow }
         if ConfirmSheet.isShowing { return .terminateCancel }
         showWindow()
         var confirmed = false
         // Modal: returns once the user has answered.
-        ConfirmSheet.present(on: window, title: "Выйти из Kill Switch?",
-                             message: "Защита выключится: приложения из списка будут работать без проверки VPN, пока Kill Switch снова не запустится.",
-                             confirm: "Выйти") { ok in confirmed = ok }
+        ConfirmSheet.present(on: window, title: L("Выйти из Kill Switch?"),
+                             message: L("Защита выключится: приложения из списка будут работать без проверки VPN, пока Kill Switch снова не запустится."),
+                             confirm: L("Выйти")) { ok in confirmed = ok }
         quitConfirmed = confirmed
         if confirmed { sidebar.record("quit_confirmed") }
         return confirmed ? .terminateNow : .terminateCancel
@@ -1063,7 +1072,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         guard startBlocker.isEmpty, !selectedURLs.isEmpty,
               let ip = AllowList.parse(ipField.stringValue).map({ $0.text }), !ip.isEmpty,
               let vpn = noVPN ? VPNProcess.none : vpnURL.flatMap({ VPNProcess(app: $0) }) else {
-            let why = startBlocker.isEmpty ? "Не удалось открыть исполняемый файл VPN. Выберите VPN заново." : startBlocker
+            let why = startBlocker.isEmpty ? L("Не удалось открыть исполняемый файл VPN. Выберите VPN заново.") : startBlocker
             sidebar.record("arm_rejected reason=" + (blockerCode.isEmpty ? "vpn_executable_unavailable" : blockerCode))
             localStatus.stringValue = why
             showSettings()
@@ -1083,7 +1092,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         trayStatus.isEnabled = false
         traySelection.isEnabled = false
         trayAddress.isEnabled = false
-        trayAddress.title = "IP · проверяем…"
+        trayAddress.title = L("IP · проверяем…")
         trayChoose.target = self
         menu.addItem(traySelection)
         menu.addItem(trayAddress)
@@ -1092,10 +1101,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         menu.addItem(trayToggle)
         menu.addItem(trayChoose)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Открыть " + Self.appTitle, action: #selector(showDashboard), keyEquivalent: "").target = self
-        let settings = menu.addItem(withTitle: "Настройки…", action: #selector(showSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: L("Открыть ") + Self.appTitle, action: #selector(showDashboard), keyEquivalent: "").target = self
+        let settings = menu.addItem(withTitle: L("Настройки…"), action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
-        let quit = menu.addItem(withTitle: "Выйти из Kill Switch", action: #selector(quitApp), keyEquivalent: "q")
+        let quit = menu.addItem(withTitle: L("Выйти из Kill Switch"), action: #selector(quitApp), keyEquivalent: "q")
         quit.target = self
         tray.autosaveName = "KillSwitchMenu"
         tray.menu = menu
@@ -1138,32 +1147,32 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         remove.isEnabled = provisioned && loaded && !busy
         trayChoose.isEnabled = choose.isEnabled
         let enabled = provisioned && loaded && configurationName != nil && manager.isEnabled
-        trayStatus.title = busy ? "Проверяем конфигурацию…" : enabled ? "Фильтр включён · маршрут не проверен" :
-            provisioned && !loaded ? "Состояние фильтра неизвестно" : "Фильтр выключен"
-        traySelection.title = configurationName ?? (selectedName.isEmpty ? "Приложения не выбраны" : "Приложения: " + selectedName)
+        trayStatus.title = busy ? L("Проверяем конфигурацию…") : enabled ? L("Фильтр включён · маршрут не проверен") :
+            provisioned && !loaded ? L("Состояние фильтра неизвестно") : L("Фильтр выключен")
+        traySelection.title = configurationName ?? (selectedName.isEmpty ? L("Приложения не выбраны") : L("Приложения: ") + selectedName)
         tray.button?.image = busy || (provisioned && !loaded) ? checkingIcon : enabled ? onIcon : offIcon
         ipField.isEnabled = choose.isEnabled
         vpnButton.isEnabled = choose.isEnabled
-        useCurrent.title = measuredIP.map { "Разрешить " + $0 } ?? "Разрешить текущий IP"
+        useCurrent.title = measuredIP.map { L("Разрешить ") + $0 } ?? L("Разрешить текущий IP")
         let rules = AllowList.parse(ipField.stringValue)
         let fieldEmpty = ipField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         useCurrent.isEnabled = choose.isEnabled && measuredIP.map { rules?.ips.contains($0) != true } == true
             && (rules != nil || fieldEmpty)
         let country = measuredCountry
-        useCountry.title = country.map { "Разрешить страну " + AllowList.flag($0) + " " + $0 } ?? "Разрешить страну"
+        useCountry.title = country.map { L("Разрешить страну ") + AllowList.flag($0) + " " + $0 } ?? L("Разрешить страну")
         useCountry.isEnabled = choose.isEnabled && country.map { rules?.countries.contains($0) != true } == true
             && (rules != nil || fieldEmpty)
         socksButton.isEnabled = choose.isEnabled
-        vpnButton.title = "Выбрать VPN…"
-        vpnLabel.stringValue = noVPN ? "VPN-приложение не используется: решает только проверка IP"
-            : vpnURL.map { "VPN: " + $0.deletingPathExtension().lastPathComponent } ?? "VPN не выбран"
+        vpnButton.title = L("Выбрать VPN…")
+        vpnLabel.stringValue = noVPN ? L("VPN-приложение не используется: решает только проверка IP")
+            : vpnURL.map { "VPN: " + $0.deletingPathExtension().lastPathComponent } ?? L("VPN не выбран")
         vpnIcon.image = noVPN ? nil : vpnURL.map { Self.icon($0, size: 20) }
         vpnButton.isEnabled = vpnButton.isEnabled && !noVPN
         noVPNButton.isEnabled = choose.isEnabled
         for item in appSwitches { item.isEnabled = appsEditable }
         trayChoose.isEnabled = appsEditable
         appsHint.stringValue = local.worker == nil
-            ? "Включите приложения, которые Kill Switch будет ставить на паузу без VPN."
+            ? L("Включите приложения, которые Kill Switch будет ставить на паузу без VPN.")
             : ""
         appsHint.isHidden = appsHint.stringValue.isEmpty
         if restartPending && local.worker == nil && !local.stopping && !local.recovering {
@@ -1172,27 +1181,27 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         }
         var blocker = (hint: "", code: "")
         if ipField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            blocker = ("Подключите VPN и нажмите «Разрешить» рядом с его IP или страной в настройках.", "empty_allowlist")
-        } else if rules == nil { blocker = ("Введите IPv4 или коды стран (например NL) через запятую.", "invalid_allowlist") }
-        else if !noVPN && vpnURL.flatMap({ Bundle(url: $0)?.executableURL }) == nil { blocker = ("Выберите установленное VPN-приложение или отметьте «Без VPN-приложения».", "vpn_missing") }
+            blocker = (L("Подключите VPN и нажмите «Разрешить» рядом с его IP или страной в настройках."), "empty_allowlist")
+        } else if rules == nil { blocker = (L("Введите IPv4 или коды стран (например NL) через запятую."), "invalid_allowlist") }
+        else if !noVPN && vpnURL.flatMap({ Bundle(url: $0)?.executableURL }) == nil { blocker = (L("Выберите установленное VPN-приложение или отметьте «Без VPN-приложения»."), "vpn_missing") }
         else if !noVPN, let vpnURL, selectedURLs.contains(where: { $0.resolvingSymlinksInPath() == vpnURL.resolvingSymlinksInPath() }) {
-            blocker = ("Выберите разные приложения для VPN и защиты.", "vpn_equals_target")
+            blocker = (L("Выберите разные приложения для VPN и защиты."), "vpn_equals_target")
         }
-        if blocker.hint.isEmpty && selectedURLs.isEmpty { blocker = ("Добавьте защищаемое приложение.", "target_missing") }
+        if blocker.hint.isEmpty && selectedURLs.isEmpty { blocker = (L("Добавьте защищаемое приложение."), "target_missing") }
         if blocker.hint.isEmpty, let missing = selectedURLs.first(where: { url in
             Bundle(url: url)?.executableURL.map({ FileManager.default.isExecutableFile(atPath: $0.path) }) != true }) {
-            blocker = ("«" + missing.deletingPathExtension().lastPathComponent + "» перемещено или удалено. Уберите его и добавьте заново.",
+            blocker = ("«" + missing.deletingPathExtension().lastPathComponent + L("» перемещено или удалено. Уберите его и добавьте заново."),
                        "target_executable_missing")
         }
-        if blocker.hint.isEmpty && local.recovering { blocker = ("Идёт восстановление процессов. Дождитесь окончания.", "recovery_in_progress") }
-        if blocker.hint.isEmpty && busy { blocker = ("Идёт настройка системного фильтра.", "filter_busy") }
-        if blocker.hint.isEmpty && configurationName != nil { blocker = ("Уже настроен системный фильтр.", "filter_configured") }
+        if blocker.hint.isEmpty && local.recovering { blocker = (L("Идёт восстановление процессов. Дождитесь окончания."), "recovery_in_progress") }
+        if blocker.hint.isEmpty && busy { blocker = (L("Идёт настройка системного фильтра."), "filter_busy") }
+        if blocker.hint.isEmpty && configurationName != nil { blocker = (L("Уже настроен системный фильтр."), "filter_configured") }
         let hint = blocker.hint
         blockerCode = blocker.code
         startBlocker = hint
         ruleHint.stringValue = hint
         ruleHint.isHidden = hint.isEmpty
-        let command = local.worker == nil ? "Включить защиту" : "Выключить защиту"
+        let command = local.worker == nil ? L("Включить защиту") : L("Выключить защиту")
         toggle.isEnabled = !local.stopping
         trayToggle.title = command
         trayToggle.isEnabled = toggle.isEnabled
@@ -1201,13 +1210,13 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         if local.worker != nil {
             trayStatus.title = local.message.components(separatedBy: "\n")[0]
             tray.button?.image = local.armed ? onIcon : checkingIcon
-        } else if !provisioned { trayStatus.title = "Локальная защита выключена" }
+        } else if !provisioned { trayStatus.title = L("Локальная защита выключена") }
         toggle.display(local.armed ? .on : (local.worker != nil ? .checking : .off))
         toggle.setAccessibilityLabel(command)
         toggle.toolTip = command
         let paused = local.stateSummary == "on, processes_paused"
-        actionLabel.stringValue = paused ? "Приложения на паузе" : local.armed ? "Защита включена" :
-            local.worker != nil ? "Проверяем соединение" : "Защита выключена"
+        actionLabel.stringValue = paused ? L("Приложения на паузе") : local.armed ? L("Защита включена") :
+            local.worker != nil ? L("Проверяем соединение") : L("Защита выключена")
         let tint: NSColor = paused ? .systemOrange : local.armed ? SwitchFace.mint : .secondaryLabelColor
         actionLabel.textColor = tint
         actionButton.title = command
@@ -1239,9 +1248,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             self.configurationName = config == nil ? nil : self.manager.localizedDescription ?? "Kill Switch"
             if let error { self.status.stringValue = error.localizedDescription }
             else if let name = self.configurationName {
-                self.status.stringValue = "Конфигурация «" + name + "» " + (self.manager.isEnabled ? "включена." : "отключена.")
+                self.status.stringValue = L("Конфигурация «") + name + "» " + (self.manager.isEnabled ? L("включена.") : L("отключена."))
                 self.selection.stringValue = name
-            } else { self.status.stringValue = "Фильтр отключён." }
+            } else { self.status.stringValue = L("Фильтр отключён.") }
             self.refresh()
         }}
     }
@@ -1252,7 +1261,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         reportWindow.makeKeyAndOrderFront(nil)
         let site = IPCheckSite.ipify
         let observedApp = selectedURL
-        text.string = "Наблюдаем за соединениями. Выполните сетевое действие в выбранной программе…"
+        text.string = L("Наблюдаем за соединениями. Выполните сетевое действие в выбранной программе…")
         let viaSOCKS = socksButton.state == .on
         Task { @MainActor in
             async let stun = STUN.measure()
@@ -1308,6 +1317,26 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         refresh()
     }
 
+    @objc private func selectLanguage() {
+        let value = ["auto", "ru", "en"][max(0, languagePopup.indexOfSelectedItem)]
+        guard value != (UserDefaults.standard.string(forKey: Lang.key) ?? "auto") else { return }
+        UserDefaults.standard.set(value, forKey: Lang.key)
+        sidebar.record("setting_changed language=\(value)")
+        confirm(title: L("Перезапустить Kill Switch?"), message: L("Язык сменится после перезапуска."), action: L("Перезапустить")) { [weak self] in
+            self?.relaunch()
+        }
+    }
+
+    /// Quit and open again (protection, if on, resumes the apps on quit and starts again if "turn on at launch" is set).
+    private func relaunch() {
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/bin/sh")
+        reopen.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? reopen.run()
+        quitConfirmed = true
+        NSApp.terminate(nil)
+    }
+
     @objc private func saveNoVPN() {
         UserDefaults.standard.set(noVPN, forKey: "NoVPNApp")
         sidebar.record("setting_changed no_vpn_app=\(noVPN)")
@@ -1322,7 +1351,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         autoRestarts = autoRestarts.filter { Date().timeIntervalSince($0) < 600 }
         guard autoRestarts.count < 3 else {
             sidebar.record("protection_auto_restart skipped=too_many_failures")
-            localStatus.stringValue = "Фоновый процесс защиты несколько раз завершился с ошибкой. Включите защиту вручную и пришлите журнал."
+            localStatus.stringValue = L("Фоновый процесс защиты несколько раз завершился с ошибкой. Включите защиту вручную и пришлите журнал.")
             return
         }
         autoRestarts.append(Date())
@@ -1412,12 +1441,12 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     }
 
     private func buildAppsPage() {
-        appSearch.placeholderString = "Поиск приложения"
+        appSearch.placeholderString = L("Поиск приложения")
         appSearch.target = self
         appSearch.action = #selector(appSearchChanged)
         appSearch.sendsSearchStringImmediately = true
         appSearch.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        let other = NSButton(title: "Другое приложение…", target: self, action: #selector(selectApp))
+        let other = NSButton(title: L("Другое приложение…"), target: self, action: #selector(selectApp))
         let searchRow = NSStackView(views: [appSearch, other])
         appsHint.textColor = .secondaryLabelColor
         appsListStack.orientation = .vertical
@@ -1474,10 +1503,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             }
             if let last = appsListStack.arrangedSubviews.last { appsListStack.setCustomSpacing(16, after: last) }
         }
-        section("ИИ", ai)
-        section("Все приложения", other)
+        section(L("ИИ"), ai)
+        section(L("Все приложения"), other)
         if shown.isEmpty {
-            appsListStack.addArrangedSubview(NSTextField(labelWithString: query.isEmpty ? "Приложения не найдены." : "Ничего не найдено."))
+            appsListStack.addArrangedSubview(NSTextField(labelWithString: query.isEmpty ? L("Приложения не найдены.") : L("Ничего не найдено.")))
         }
         refresh()
     }
@@ -1487,7 +1516,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 28).isActive = true
         var title = url.deletingPathExtension().lastPathComponent
-        if let service = AIService.forApp(url), service.hosts.isEmpty { title += "  (без проверки сервиса)" }
+        if let service = AIService.forApp(url), service.hosts.isEmpty { title += L("  (без проверки сервиса)") }
         let name = NSTextField(labelWithString: title)
         name.lineBreakMode = .byTruncatingTail
         let switcher = NSSwitch()
@@ -1531,9 +1560,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         // Removing an app while protection runs lowers protection: ask first.
         sender.state = .on
         let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-        confirm(title: "Убрать «\(name)» из защиты?",
-                message: "Защита включена. После этого «\(name)» перестанет ставиться на паузу без VPN.",
-                action: "Убрать", remove)
+        confirm(title: L("Убрать «%@» из защиты?").replacingOccurrences(of: "%@", with: name),
+                message: L("Защита включена. После этого «%@» перестанет ставиться на паузу без VPN.").replacingOccurrences(of: "%@", with: name),
+                action: L("Убрать"), remove)
     }
 
     /// Adds an application to the protected list.
@@ -1544,7 +1573,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             && !resolved.path.hasPrefix("/System/Library/")
         sidebar.record("target_selected app=[\(url.path)] monitorable=\(canMonitor)")
         guard canMonitor else {
-            selection.stringValue = "«" + url.deletingPathExtension().lastPathComponent + "» нельзя защищать. Выберите другое приложение."
+            selection.stringValue = "«" + url.deletingPathExtension().lastPathComponent + L("» нельзя защищать. Выберите другое приложение.")
             refresh()
             return
         }
@@ -1564,7 +1593,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         UserDefaults.standard.set(selectedURL?.path, forKey: "SelectedApplicationPath")
         scope = selectedURL.flatMap { AppScope(app: $0) }
         selectedName = selectedURLs.map { $0.deletingPathExtension().lastPathComponent }.joined(separator: ", ")
-        selection.stringValue = selectedURLs.isEmpty ? "Приложения не выбраны" : "Защищаемые приложения: " + selectedName
+        selection.stringValue = selectedURLs.isEmpty ? L("Приложения не выбраны") : L("Защищаемые приложения: ") + selectedName
         for item in appSwitches {
             guard let path = item.identifier?.rawValue else { continue }
             item.state = isSelected(path) ? .on : .off
@@ -1585,7 +1614,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         removing = true
         if configurationName == nil { deactivateExtension(); return }
         guard manager.providerConfiguration?.filterDataProviderBundleIdentifier == extensionID else {
-            status.stringValue = "Конфигурация принадлежит другому фильтру."
+            status.stringValue = L("Конфигурация принадлежит другому фильтру.")
             return
         }
         busy = true
@@ -1607,14 +1636,14 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         refresh()
         request = operation
         operation.delegate = self
-        status.stringValue = "Ожидаем ответ macOS…"
+        status.stringValue = L("Ожидаем ответ macOS…")
         OSSystemExtensionManager.shared.submitRequest(operation)
     }
 
     func request(_ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties,
                  withExtension ext: OSSystemExtensionProperties) -> OSSystemExtensionRequest.ReplacementAction { .replace }
     func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        status.stringValue = "Подтвердите запрос macOS в системных настройках."
+        status.stringValue = L("Подтвердите запрос macOS в системных настройках.")
     }
     func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) { fail(error) }
     func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
@@ -1622,7 +1651,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         guard result == .completed else {
             busy = false
             loaded = false
-            status.stringValue = "macOS запрашивает перезапуск. Затем снова откройте приложение."
+            status.stringValue = L("macOS запрашивает перезапуск. Затем снова откройте приложение.")
             refresh()
             return
         }
