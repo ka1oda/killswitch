@@ -100,6 +100,22 @@ jobs:
           ! grep -q "crash " "$LOCALAPPDATA/KillSwitch/Logs/KillSwitch.log"
           taskkill //F //IM KillSwitch.exe || true
 
+      - name: Screenshot of the window
+        continue-on-error: true
+        run: |
+          out/KillSwitch.exe &
+          sleep 15
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$img=New-Object System.Drawing.Bitmap \$b.Width,\$b.Height; \$g=[System.Drawing.Graphics]::FromImage(\$img); \$g.CopyFromScreen(\$b.Location,[System.Drawing.Point]::Empty,\$b.Size); \$img.Save('screenshot.png')"
+          taskkill //F //IM KillSwitch.exe || true
+
+      - name: Upload screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload test build
         uses: actions/upload-artifact@v4
         with:
