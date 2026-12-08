@@ -24,10 +24,71 @@
                 <Setter Property="Padding" Value="18,14" />
                 <Setter Property="Margin" Value="0,0,0,12" />
             </Style>
+            <!-- Glass card, close to the macOS look: translucent fill, light rim, rounded corners. -->
+            <Style x:Key="Glass" TargetType="Border">
+                <Setter Property="CornerRadius" Value="14" />
+                <Setter Property="Padding" Value="14,10,14,12" />
+                <Setter Property="Margin" Value="0,0,0,12" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#2A1E2A26" Offset="0" />
+                            <GradientStop Color="#4D0B1310" Offset="1" />
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="BorderBrush">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#66FFFFFF" Offset="0" />
+                            <GradientStop Color="#1AFFFFFF" Offset="0.5" />
+                            <GradientStop Color="#40FFFFFF" Offset="1" />
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="RowBox" TargetType="Border">
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Background" Value="#09FFFFFF" />
+                <Setter Property="BorderBrush" Value="#29FFFFFF" />
+                <Setter Property="BorderThickness" Value="0.7" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="Margin" Value="0,0,0,6" />
+            </Style>
+            <Style x:Key="TabButton" TargetType="RadioButton">
+                <Setter Property="GroupName" Value="Tabs" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Foreground" Value="#CCFFFFFF" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Hover" Background="Transparent" CornerRadius="11" Padding="14,0" Height="36">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{TemplateBinding Tag}" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                               Margin="0,1,7,0" VerticalAlignment="Center" />
+                                    <ContentPresenter VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Hover" Property="Background" Value="#0FFFFFFF" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="White" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
             <Style x:Key="CardTitle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="13" />
                 <Setter Property="Foreground" Value="{StaticResource Secondary}" />
-                <Setter Property="Margin" Value="0,0,0,8" />
+                <Setter Property="Margin" Value="2,0,0,8" />
+                <Setter Property="FontWeight" Value="SemiBold" />
             </Style>
             <Style x:Key="PageTitle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="26" />

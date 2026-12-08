@@ -53,6 +53,16 @@ Download the latest version from the **[Releases](https://github.com/ka1oda/kill
 
 ### macOS
 
+**Quick install (recommended).** Open Terminal and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ka1oda/killswitch/main/install.sh | sh
+```
+
+The script downloads the latest release, replaces an older copy and opens Kill Switch. Run the same command to update. A file downloaded this way is not marked as "downloaded from the internet", so macOS does not ask you to allow the app. The script is short; you can [read it](install.sh) before running.
+
+**Manual install:**
+
 1. Download `KillSwitch-x.y.z-macos.zip`, unzip it and move **Kill Switch** to the Applications folder.
 2. Kill Switch is free and is not notarized by Apple (notarization requires a paid developer account, $99 per year), so macOS blocks it on first launch. You only need to allow it **once**:
    - Open Kill Switch. When the warning appears, click **Done**.
