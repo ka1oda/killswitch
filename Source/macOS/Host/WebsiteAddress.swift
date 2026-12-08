@@ -39,10 +39,10 @@ final class WebsiteAddress {
         guard request == nil else { return }
         currentIP = nil
         guard path?.status != .unsatisfied else {
-            updated("Сеть недоступна", "result=offline")
+            updated(L("Сеть недоступна"), "result=offline")
             return
         }
-        updated("Проверяем…", "request_started")
+        updated(L("Проверяем…"), "request_started")
         request = Task {
             let start = DispatchTime.now().uptimeNanoseconds
             let result = await probe()
@@ -51,9 +51,9 @@ final class WebsiteAddress {
             request = nil
             currentIP = IPDiagnostics.validIP(result)
             if let ip = currentIP {
-                updated("\(ip) · \(elapsed) мс", "result=success ipv4=\(ip) elapsed_ms=\(elapsed)")
+                updated("\(ip) · \(elapsed) " + L("мс"), "result=success ipv4=\(ip) elapsed_ms=\(elapsed)")
             } else {
-                updated("Не удалось определить", "result=unavailable error=[\(result)] elapsed_ms=\(elapsed)")
+                updated(L("Не удалось определить"), "result=unavailable error=[\(result)] elapsed_ms=\(elapsed)")
             }
         }
     }

@@ -64,10 +64,10 @@ case "${1:-}" in
         [ -x "$dest/Contents/MacOS/KillSwitch" ] || { echo "Сначала соберите Kill Switch"; exit 1; }
         tmp=$(mktemp -d)
         trap 'rm -rf "$tmp" "${work:-}"' EXIT
-        swiftc Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
+        swiftc Source/macOS/Host/Localization.swift Source/macOS/Host/SwitchArtwork.swift Source/macOS/Host/SwitchFace.swift \
             Source/macOS/Host/ActivitySidebar.swift Source/Verification/SidebarChecks.swift -o "$tmp/sidebar"
         "$tmp/sidebar"
-        swiftc Source/macOS/Host/STUN.swift Source/macOS/Host/IPDiagnostics.swift Source/macOS/Host/WebsiteAddress.swift \
+        swiftc Source/macOS/Host/Localization.swift Source/macOS/Host/STUN.swift Source/macOS/Host/IPDiagnostics.swift Source/macOS/Host/WebsiteAddress.swift \
             Source/Verification/WebsiteChecks.swift -o "$tmp/website"
         "$tmp/website"
         python3 Source/Verification/verify_connections.py "$dest"

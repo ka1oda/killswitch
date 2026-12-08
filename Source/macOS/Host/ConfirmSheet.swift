@@ -18,7 +18,7 @@ final class ConfirmSheet: NSObject {
     static var isShowing: Bool { current != nil }
 
     static func present(on parent: NSWindow, title: String, message: String, confirm: String,
-                        cancel: String = "Отмена", completion: @escaping (Bool) -> Void) {
+                        cancel: String = L("Отмена"), completion: @escaping (Bool) -> Void) {
         guard current == nil else { completion(false); return }
         let sheet = ConfirmSheet(title: title, message: message, confirm: confirm, cancel: cancel)
         ConfirmSheet.current = sheet

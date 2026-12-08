@@ -30,11 +30,15 @@ final class ActivitySidebar: NSView {
     private let exportButton = NSButton()
     let journal = NSButton()
     let stats = NSButton()
-    private let statsScroll = NSTextView.scrollableTextView()
+    private let statsScroll = NSScrollView()
     /// Content of the statistics page, built when the page is opened.
-    var statsContent: () -> NSAttributedString = { NSAttributedString(string: "") }
+    var statsPage: () -> NSView = { NSView() }
     private let heading = NSTextField(labelWithString: "")
     let dashboard = DashboardGrid(frame: .zero)
+    /// The aurora wallpaper behind every page (the home page draws its own on top).
+    private let backdrop = DashboardGrid(frame: .zero)
+    /// Glass card behind the log text.
+    private let logCard = GlassPanel()
     let home = NSButton()
     private let marker = GlassPanel()
     private weak var selectedTab: NSButton?
@@ -72,17 +76,17 @@ final class ActivitySidebar: NSView {
         journal.action = #selector(showJournal)
         gear.target = self
         gear.action = #selector(showSettings)
-        configure(gear, title: "Настройки", symbol: "gearshape")
+        configure(gear, title: L("Настройки"), symbol: "gearshape")
         exportButton.target = self
         exportButton.action = #selector(exportLog)
-        configure(exportButton, title: "Экспортировать логи…", symbol: "square.and.arrow.up")
+        configure(exportButton, title: L("Экспортировать логи…"), symbol: "square.and.arrow.up")
         exportButton.imagePosition = .imageLeading
-        configure(journal, title: "Журнал", symbol: "waveform.path.ecg.rectangle")
+        configure(journal, title: L("Журнал"), symbol: "waveform.path.ecg.rectangle")
         journal.image = Self.consoleIcon()
         journal.imagePosition = .imageOnly
-        configure(home, title: "Защита", symbol: "shield")
-        configure(stats, title: "Статистика", symbol: "chart.bar")
-        configure(apps, title: "Приложения", symbol: "square.grid.2x2")
+        configure(home, title: L("Защита"), symbol: "shield")
+        configure(stats, title: L("Статистика"), symbol: "chart.bar")
+        configure(apps, title: L("Приложения"), symbol: "square.grid.2x2")
         apps.target = self
         apps.action = #selector(showApps)
         stats.target = self
@@ -114,7 +118,7 @@ final class ActivitySidebar: NSView {
             button.widthAnchor.constraint(equalToConstant: ceil(titleWidth) + 45).isActive = true
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         }
-        for item in [dashboard, background, marker, rail, divider, heading, exportButton, logScroll, settingsScroll, statsScroll, appsScroll] as [NSView] {
+        for item in [backdrop, dashboard, background, marker, rail, divider, heading, exportButton, logCard, logScroll, settingsScroll, statsScroll, appsScroll] as [NSView] {
             item.translatesAutoresizingMaskIntoConstraints = false
             addSubview(item)
         }
@@ -135,6 +139,10 @@ final class ActivitySidebar: NSView {
             dashboard.trailingAnchor.constraint(equalTo: trailingAnchor),
             dashboard.topAnchor.constraint(equalTo: divider.bottomAnchor),
             dashboard.bottomAnchor.constraint(equalTo: bottomAnchor),
+            backdrop.leadingAnchor.constraint(equalTo: leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: divider.bottomAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: bottomAnchor),
             heading.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 22),
             heading.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 12),
             exportButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -18),
@@ -151,15 +159,16 @@ final class ActivitySidebar: NSView {
                 scroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12)
             ])
         }
-        if let text = statsScroll.documentView as? NSTextView {
-            text.isEditable = false
-            text.drawsBackground = false
-            text.textContainerInset = NSSize(width: 7, height: 7)
-        }
+        NSLayoutConstraint.activate([
+            logCard.topAnchor.constraint(equalTo: logScroll.topAnchor, constant: -2),
+            logCard.bottomAnchor.constraint(equalTo: logScroll.bottomAnchor, constant: 2),
+            logCard.leadingAnchor.constraint(equalTo: logScroll.leadingAnchor, constant: -2),
+            logCard.trailingAnchor.constraint(equalTo: logScroll.trailingAnchor, constant: 2),
+        ])
         if let text = logScroll.documentView as? NSTextView {
             text.isEditable = false
             text.drawsBackground = false
-            text.textContainerInset = NSSize(width: 7, height: 7)
+            text.textContainerInset = NSSize(width: 12, height: 10)
             text.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         }
         render()
@@ -270,19 +279,18 @@ final class ActivitySidebar: NSView {
         dashboard.isHidden = page != .home
         settingsScroll.isHidden = page != .settings
         logScroll.isHidden = page != .journal
+        logCard.isHidden = page != .journal
         statsScroll.isHidden = page != .stats
         appsScroll.isHidden = page != .apps
         if page == .apps { onShowApps() }
-        if page == .stats, let text = statsScroll.documentView as? NSTextView {
-            text.textStorage?.setAttributedString(statsContent())
-        }
+        if page == .stats { showStatsContent() }
         exportButton.isHidden = page != .journal
         heading.isHidden = page == .home
         switch page {
-        case .journal: heading.stringValue = "Журнал"
-        case .stats: heading.stringValue = "Статистика"
-        case .apps: heading.stringValue = "Приложения"
-        default: heading.stringValue = "Настройки"
+        case .journal: heading.stringValue = L("Журнал")
+        case .stats: heading.stringValue = L("Статистика")
+        case .apps: heading.stringValue = L("Приложения")
+        default: heading.stringValue = L("Настройки")
         }
         let active: NSButton
         switch page {
@@ -297,6 +305,26 @@ final class ActivitySidebar: NSView {
             let selected = button === active
             button.setAccessibilityValue(selected ? 1 : 0)
         }
+    }
+
+    /// Builds the statistics cards fresh each time the page opens.
+    private func showStatsContent() {
+        let document = FlippedDocument()
+        let content = statsPage()
+        content.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(content)
+        document.translatesAutoresizingMaskIntoConstraints = false
+        statsScroll.documentView = document
+        let clip = statsScroll.contentView
+        NSLayoutConstraint.activate([
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            content.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            content.topAnchor.constraint(equalTo: document.topAnchor),
+            content.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+        ])
     }
 
     @objc func showHome() { show(.home) }
@@ -386,5 +414,10 @@ final class ActivitySidebar: NSView {
 }
 
 final class SettingsDocument: NSView {
+    override var isFlipped: Bool { true }
+}
+
+/// Scroll content laid out from the top.
+final class FlippedDocument: NSView {
     override var isFlipped: Bool { true }
 }
