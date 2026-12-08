@@ -685,7 +685,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         case nil:
             lines.append((ipv6Icon, "IPv6", "—", L("…  Проверка"), .secondaryLabelColor))
         case let state?:
-            let value = state.probe.reachable == false ? L("нет маршрута") : place(state.probe.country)
+            let value = state.probe.reachable == false ? L("нет маршрута") : (state.probe.ip ?? state.probe.country ?? "—")
             if state.probe.reachable == false { lines.append((ipv6Icon, "IPv6", value, L("✓  Закрыт"), SwitchFace.mint)) }
             else if state.verdict == true { lines.append((ipv6Icon, "IPv6", value, L("✓  Через VPN"), SwitchFace.mint)) }
             else if state.verdict == false { lines.append((ipv6Icon, "IPv6", value, L("✗  Мимо VPN"), .systemRed)) }
@@ -721,6 +721,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             label.widthAnchor.constraint(equalToConstant: 84).isActive = true
             let value = NSTextField(labelWithString: line.value)
             value.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+            value.lineBreakMode = .byTruncatingMiddle
+            value.toolTip = line.value
+            value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             value.textColor = .secondaryLabelColor
             let badge = NSTextField(labelWithString: line.status)
             badge.textColor = line.color
@@ -771,7 +774,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
                 if seen.result.ipv6 != nil, let country = seen.result.country {
                     // Reached over IPv6 (through the proxy): judge by country, as the protection does.
                     let ok = rule.map { !$0.countries.isEmpty ? $0.countries.contains(country) : measuredCountry == country }
-                    let value = "IPv6 · " + AllowList.flag(country) + " " + country
+                    let value = seen.result.ipv6 ?? country
                     switch ok {
                     case true?: lines.append((service.name, value, L("✓  Разрешён"), SwitchFace.mint))
                     case false?: lines.append((service.name, value, L("✗  Чужой IP"), .systemRed))
@@ -810,6 +813,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             label.widthAnchor.constraint(equalToConstant: 84).isActive = true
             let address = NSTextField(labelWithString: ip)
             address.font = .monospacedDigitSystemFont(ofSize: 14, weight: .medium)
+            address.lineBreakMode = .byTruncatingMiddle
+            address.toolTip = ip
+            address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
             let badge = NSTextField(labelWithString: status)
             badge.textColor = color
             badge.alignment = .center
