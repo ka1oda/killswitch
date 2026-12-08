@@ -119,10 +119,11 @@ enum IPDiagnostics {
                 return TraceResult(ip: nil, country: nil, detail: "unexpected trace host [\(value("h") ?? "none")]")
             }
             guard let raw = value("ip") else { return TraceResult(ip: nil, country: nil, detail: "missing trace IP") }
-            guard let ip = validIP(raw) else {
-                return TraceResult(ip: nil, country: nil, detail: raw.contains(":") ? "IPv6 \(raw)" : "invalid trace IP")
-            }
             let country = value("loc").flatMap { AllowList.countryCode($0) }
+            guard let ip = validIP(raw) else {
+                guard raw.contains(":"), let v6 = validIPv6(raw) else { return TraceResult(ip: nil, country: nil, detail: "invalid trace IP") }
+                return TraceResult(ip: nil, country: country, detail: "IPv6 \(v6)" + (country.map { " loc=" + $0 } ?? ""), ipv6: v6)
+            }
             return TraceResult(ip: ip, country: country, detail: ip + (country.map { " loc=" + $0 } ?? ""))
         } catch {
             let code = (error as NSError).code
@@ -137,7 +138,7 @@ enum IPDiagnostics {
         for host in service.hosts {
             guard let url = URL(string: "https://" + host + "/cdn-cgi/trace?ks=" + UUID().uuidString) else { continue }
             let result = await trace(url: url, expectHost: host, timeout: timeout)
-            if result.ip != nil { return (host, result) }
+            if result.ip != nil || result.ipv6 != nil { return (host, result) }
             failures.append(host + ": " + result.detail)
         }
         return (service.hosts.first ?? "none",
@@ -204,6 +205,8 @@ struct TraceResult: Sendable {
     let ip: String?
     let country: String?
     let detail: String
+    /// The site was reached over IPv6 (often through a proxy): the address, with `country` from Cloudflare's loc=.
+    var ipv6: String? = nil
 }
 
 /// Allowed exits: exact IPv4 addresses and/or two-letter country codes (ISO 3166-1 alpha-2), comma separated.

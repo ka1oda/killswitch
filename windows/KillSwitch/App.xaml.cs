@@ -115,9 +115,8 @@ public partial class App : Application
     {
         if (Protection.Running)
         {
-            // No app selected: nothing to protect, no question. Otherwise always ask — a stray click must not
-            // switch protection off.
-            if (Settings.Apps.Count > 0 && !Confirm(L.T("Выключить защиту?"), L.T("Приложения из списка будут работать без проверки VPN."), L.T("Выключить"))) return;
+            // Ask only when a protected app is actually running: then a stray click would leave it unprotected.
+            if (Protection.ProtectedAppRunning() && !Confirm(L.T("Выключить защиту?"), L.T("Приложения из списка будут работать без проверки VPN."), L.T("Выключить"))) return;
             Protection.Stop("user");
         }
         else if (Protection.Start() is { } error)
@@ -132,7 +131,7 @@ public partial class App : Application
 
     public void Quit(bool confirmed = false)
     {
-        if (!confirmed && Protection.Running && Settings.Apps.Count > 0 && !Confirm(L.T("Выйти из Kill Switch?"),
+        if (!confirmed && Protection.Running && Protection.ProtectedAppRunning() && !Confirm(L.T("Выйти из Kill Switch?"),
                 L.T("Защита выключится: приложения из списка будут работать без проверки VPN, пока Kill Switch снова не запустится."), L.T("Выйти")))
             return;
         quitting = true;

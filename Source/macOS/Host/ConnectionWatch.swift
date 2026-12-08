@@ -328,10 +328,14 @@ final class ConnectionWatch {
         guard !Task.isCancelled, var state = serviceStates[service.name] else { return }
         if let ip = found.result.ip, let country { GeoCountry.shared.remember(ip, country) }
         // No answer from the service is not a reason to pause: only a wrong address is.
-        let seenVerdict = found.result.ip.flatMap { rules.allows(ip: $0, country: country) }
+        var seenVerdict = found.result.ip.flatMap { rules.allows(ip: $0, country: country) }
+        // Reached over IPv6 (a proxy may do that): judge by country — the rule's countries, or the IPv4 exit's.
+        if found.result.ip == nil, found.result.ipv6 != nil, let country {
+            seenVerdict = !rules.countries.isEmpty ? rules.countries.contains(country) : exitCountry.map { $0 == country }
+        }
         let seen = "\(service.name) \(found.host) [\(found.result.detail)]"
         serviceObserved(service.name, found.host,
-                        TraceResult(ip: found.result.ip, country: country, detail: found.result.detail))
+                        TraceResult(ip: found.result.ip, country: country, detail: found.result.detail, ipv6: found.result.ipv6))
         let label = seenVerdict == true ? "ok" : (seenVerdict == false ? "mismatch" : "unavailable")
         if seenVerdict != state.verdict || (seenVerdict != nil && seen != state.seen) {
             event("service_check service=\(service.name) host=\(found.host) result=[\(found.result.detail)] verdict=\(label)")

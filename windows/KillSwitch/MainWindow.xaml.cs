@@ -563,6 +563,7 @@ public partial class MainWindow : Window
         "ipv6_leak" => L.T("Утечка IPv6"),
         "probe_pending" => L.T("Смена сети, перепроверка"),
         "initializing" => L.T("Включение защиты"),
+        "allowed_ipv4" or "allowed_country" => L.T("Проверка не успела"),
         "stun_unavailable" or "probe_unavailable" or "stale_probe" => L.T("Проверка не ответила"),
         "country_unknown" => L.T("Страна неизвестна"),
         _ => reason,

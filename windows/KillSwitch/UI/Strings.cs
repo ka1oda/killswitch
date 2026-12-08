@@ -108,6 +108,7 @@ public static class Strings
         ["Приложения: "] = "Apps: ",
         ["Причины пауз за 7 дней"] = "Pause causes, last 7 days",
         ["Проверка не ответила"] = "Check did not answer",
+        ["Проверка не успела"] = "Check came too late",
         ["Проверки утечек"] = "Leak checks",
         ["Проверяем соединение"] = "Checking connection",
         ["Проверяем соединение…"] = "Checking the connection…",
