@@ -270,7 +270,9 @@ public partial class MainWindow : Window
             if (!shown.Add(name)) continue;
             ServiceRows.Children.Add(Row(Icons.For(exe), null, name, value, badge, color));
         }
-        ServiceEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ServiceEmpty.Visibility = Visibility.Collapsed;
+        if (shown.Count == 0)
+            ServiceRows.Children.Add(new TextBlock { Text = "Выберите приложения для защиты.", Foreground = (Brush)FindResource("Secondary"), Margin = new Thickness(2, 4, 0, 0) });
     }
 
     void RenderLeaks()
