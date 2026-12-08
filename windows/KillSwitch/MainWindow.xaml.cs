@@ -177,23 +177,43 @@ public partial class MainWindow : Window
     void RenderServices()
     {
         ServiceRows.Children.Clear();
-        List<ServiceObservation> rows;
-        lock (Protection.Services) rows = Protection.Services.Values.OrderBy(s => s.Name).ToList();
-        ServiceEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var s in rows)
+        List<ServiceObservation> seen;
+        lock (Protection.Services) seen = Protection.Services.Values.ToList();
+        var general = Protection.Running ? Protection.LastObservation : idleObservation;
+        var rules = AllowList.Parse(Settings.AllowList);
+        var shown = new HashSet<string>();
+        foreach (var exe in Settings.Apps)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            var badge = new TextBlock
+            var service = AIService.ForApp(exe);
+            string name, value, badge; Color color;
+            if (service == null || service.Hosts.Length == 0)
             {
-                Text = s.Verdict == true ? "✓ через VPN" : s.Verdict == false ? "✗ мимо VPN" : "нет ответа",
-                Foreground = new SolidColorBrush(s.Verdict == true ? Mint : s.Verdict == false ? Red : Amber),
-            };
-            DockPanel.SetDock(badge, Dock.Right);
-            row.Children.Add(badge);
-            row.Children.Add(new TextBlock { Text = s.Name, Width = 90 });
-            row.Children.Add(new TextBlock { Text = s.Result.Ip ?? "—", Foreground = (Brush)FindResource("Secondary") });
+                // No own IP check (VS Code, a terminal, Gemini…): covered by the general checks.
+                name = InstalledApps.DisplayName(exe);
+                value = general?.Ip ?? "—";
+                var ok = Protection.Running && general?.Ip != null && rules?.Allows(general.Ip, general.Country) == true;
+                (badge, color) = !Protection.Running ? ("общая проверка", Amber) : ok ? ("✓ общая проверка", Mint) : ("? общая проверка", Amber);
+            }
+            else
+            {
+                name = service.Name;
+                var s = seen.FirstOrDefault(x => x.Name == service.Name);
+                value = s?.Result.Ip ?? s?.Result.IPv6 ?? "—";
+                (badge, color) = s == null ? ("ожидание", Amber) : s.Verdict == true ? ("✓ через VPN", Mint) : s.Verdict == false ? ("✗ мимо VPN", Red) : ("нет ответа", Amber);
+            }
+            if (!shown.Add(name)) continue;
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+            var tag = new TextBlock { Text = badge, Foreground = new SolidColorBrush(color) };
+            DockPanel.SetDock(tag, Dock.Right);
+            row.Children.Add(tag);
+            var icon = new Image { Source = Icons.For(exe), Width = 18, Height = 18, Margin = new Thickness(0, 0, 8, 0) };
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            row.Children.Add(new TextBlock { Text = name, Width = 110, TextTrimming = TextTrimming.CharacterEllipsis });
+            row.Children.Add(new TextBlock { Text = value, Foreground = (Brush)FindResource("Secondary") });
             ServiceRows.Children.Add(row);
         }
+        ServiceEmpty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void Refresh_Click(object sender, RoutedEventArgs e) => RefreshIdle();
@@ -285,7 +305,15 @@ public partial class MainWindow : Window
     void RenderSettings()
     {
         var vpn = Settings.Vpn;
-        if (!string.IsNullOrEmpty(vpn))
+        NoVpnBox.IsChecked = Settings.NoVpn;
+        ChooseVpnButton.IsEnabled = !Settings.NoVpn;
+        if (Settings.NoVpn)
+        {
+            VpnIcon.Source = null;
+            VpnName.Text = "VPN-приложение не используется";
+            VpnDetail.Text = "Решает только проверка IP: подходит для SOCKS5/HTTP-прокси и VPN на роутере.";
+        }
+        else if (!string.IsNullOrEmpty(vpn))
         {
             VpnIcon.Source = Icons.For(vpn);
             var running = Protection.VpnRunning;
@@ -321,6 +349,15 @@ public partial class MainWindow : Window
     }
 
     void SaveAllow_Click(object sender, RoutedEventArgs e) => SaveAllow(AllowBox.Text);
+
+    void NoVpn_Click(object sender, RoutedEventArgs e)
+    {
+        Settings.NoVpn = NoVpnBox.IsChecked == true;
+        App.Log.Record("setting_changed no_vpn_app=" + Settings.NoVpn);
+        lock (Settings) Settings.Save();
+        Protection.Restart("vpn_mode_changed");
+        Render();
+    }
 
     void SaveAllow(string text)
     {

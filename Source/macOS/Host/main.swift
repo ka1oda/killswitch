@@ -88,6 +88,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     private var lastTraceLog = ""
     private var socksButton: NSButton!
     private var launchButton: NSButton!
+    private var noVPNButton: NSButton!
+    /// Work without a VPN app (SOCKS/HTTP proxy, router VPN): only the IP checks decide.
+    private var noVPN: Bool { noVPNButton?.state == .on }
+    private var autoRestarts: [Date] = []
     var compare: NSButton!
     var choose: NSButton!
     var enable: NSButton!
@@ -149,6 +153,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         let allowRow = NSStackView(views: [useCurrent, useCountry])
         ipRow.addArrangedSubview(allowRow)
         vpnButton = NSButton(title: "Выбрать VPN…", target: self, action: #selector(selectVPN))
+        noVPNButton = NSButton(checkboxWithTitle: "Без VPN-приложения: проверять только IP (SOCKS5/HTTP-прокси, VPN на роутере)",
+                               target: self, action: #selector(saveNoVPN))
+        noVPNButton.state = defaults.bool(forKey: "NoVPNApp") ? .on : .off
         if let path = defaults.string(forKey: "VPNApplicationPath") {
             vpnURL = URL(fileURLWithPath: path)
         } else {
@@ -189,6 +196,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         toggle.focusRingType = .exterior
         local.record = { [weak self] event in self?.sidebar.record(event) }
         local.changed = { [weak self] in self?.refresh() }
+        local.onRecoveredAfterFailure = { [weak self] in self?.restartAfterFailure() }
         local.onObserved = { [weak self] stun, country, trace in self?.liveObserved(stun: stun, country: country, trace: trace) }
         local.onService = { [weak self] name, host, result in self?.liveService(name: name, host: host, result: result) }
         local.onIPv6 = { [weak self] probe, verdict in self?.liveIPv6(probe, verdict) }
@@ -199,7 +207,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         compare = NSButton(title: "Проверить IP и интерфейсы…", target: self, action: #selector(compareRoutes))
         let recover = NSButton(title: "Восстановить процессы", target: self, action: #selector(recoverLocal))
         recoveryButton = recover
-        var views: [NSView] = [detail, selection, choose, vpnRow, vpnButton, ipRow, ruleHint, launchRow]
+        let vpnControls = NSStackView(views: [vpnButton, noVPNButton])
+        vpnControls.spacing = 14
+        var views: [NSView] = [detail, selection, choose, vpnRow, vpnControls, ipRow, ruleHint, launchRow]
         if provisioned { views += [row, status] }
         views += [compare, recover, recoveryText]
         let stack = NSStackView(views: views)
@@ -526,7 +536,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         serviceRows.alignment = .width
         serviceRows.spacing = 6
         let external = card("Внешний IPv4", addressRow)
-        let services = card("Какой IP видят сервисы", serviceRows)
+        let services = card("Какой IP видят приложения", serviceRows)
         leakRows.orientation = .vertical
         leakRows.alignment = .width
         leakRows.spacing = 6
@@ -647,7 +657,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         func place(_ country: String?) -> String { country.map { AllowList.flag($0) + " " + $0 } ?? "" }
 
         // VPN
-        if let vpnURL {
+        if noVPN {
+            lines.append((symbol("lock.shield"), "VPN", "приложение", "—  Не используется", .secondaryLabelColor))
+        } else if let vpnURL {
             // Scanning all processes is not free: reuse the answer for 2 s.
             if vpnRunningCache.map({ Date().timeIntervalSince($0.at) > 2 }) ?? true {
                 var process = VPNProcess(app: vpnURL)
@@ -724,9 +736,25 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     private func displayServiceRows(rule: AllowList?) {
         var lines: [(String, String, String, NSColor)] = []
+        var icons: [String: URL] = [:]
         for url in selectedURLs {
-            guard let service = AIService.forApp(url), !service.hosts.isEmpty,
-                  !lines.contains(where: { $0.0 == service.name }) else { continue }
+            guard let service = AIService.forApp(url), !service.hosts.isEmpty else {
+                // No own IP check (VS Code, a terminal, Gemini…): it is protected by the general checks.
+                let name = url.deletingPathExtension().lastPathComponent
+                guard !lines.contains(where: { $0.0 == name }) else { continue }
+                icons[name] = url
+                let ip = measuredIP ?? "—"
+                if local.worker == nil {
+                    lines.append((name, ip, "Общая проверка", .secondaryLabelColor))
+                } else if let measured = measuredIP, rule?.allows(ip: measured, country: measuredCountry) == true {
+                    lines.append((name, ip, "✓  Общая проверка", SwitchFace.mint))
+                } else {
+                    lines.append((name, ip, "?  Общая проверка", .secondaryLabelColor))
+                }
+                continue
+            }
+            guard !lines.contains(where: { $0.0 == service.name }) else { continue }
+            icons[service.name] = url
             guard let seen = serviceResults.first(where: { $0.name == service.name }) else {
                 lines.append((service.name, "—", "Ожидание", .secondaryLabelColor))
                 continue
@@ -752,7 +780,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         serviceHeight?.isActive = true
         serviceRows.arrangedSubviews.forEach { $0.removeFromSuperview() }
         if lines.isEmpty {
-            let empty = NSTextField(labelWithString: "Для выбранных приложений нет проверки IP сервиса.")
+            let empty = NSTextField(labelWithString: "Выберите приложения для защиты.")
             empty.textColor = .secondaryLabelColor
             empty.heightAnchor.constraint(equalToConstant: 28).isActive = true
             serviceRows.addArrangedSubview(empty)
@@ -771,9 +799,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             badge.layer?.backgroundColor = color.withAlphaComponent(0.13).cgColor
             badge.widthAnchor.constraint(greaterThanOrEqualToConstant: badge.intrinsicContentSize.width + 14).isActive = true
             let icon = NSImageView()
-            if let app = selectedURLs.first(where: { AIService.forApp($0)?.name == name }) {
-                icon.image = Self.icon(app, size: 19)
-            }
+            if let app = icons[name] { icon.image = Self.icon(app, size: 19) }
             icon.widthAnchor.constraint(equalToConstant: 22).isActive = true
             let row = NSStackView(views: [icon, label, address, NSView(), badge])
             row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
@@ -941,6 +967,12 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     @objc private func toggleLocal() {
         if local.worker != nil {
+            // Nothing to protect right now: no question, just turn it off.
+            guard protectedAppRunning else {
+                sidebar.record("protection_off reason=user no_protected_app_running")
+                local.stop()
+                return
+            }
             confirm(title: "Выключить защиту?",
                     message: "Приложения из списка перестанут ставиться на паузу, если VPN оборвётся или IP сменится.",
                     action: "Выключить") { [weak self] in
@@ -960,6 +992,17 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         local.stop()
     }
 
+    /// At least one selected app has a running process (so turning protection off changes something now).
+    private var protectedAppRunning: Bool {
+        let bundles = Set(selectedURLs.compactMap { Bundle(url: $0)?.bundleIdentifier })
+        let paths = selectedURLs.map { $0.resolvingSymlinksInPath().path + "/" }
+        return NSWorkspace.shared.runningApplications.contains { app in
+            if let id = app.bundleIdentifier, bundles.contains(id) { return true }
+            guard let url = app.bundleURL?.resolvingSymlinksInPath().path else { return false }
+            return paths.contains { (url + "/").hasPrefix($0) }
+        }
+    }
+
     private var appsEditable: Bool {
         !busy && configurationName == nil && !local.stopping && !local.recovering
     }
@@ -977,7 +1020,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     // Quit: Cmd+Q, menu bar icon, Dock. Asks only while protection runs; never blocks logout or shutdown.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitConfirmed || local.worker == nil || Self.systemIsQuitting() { return .terminateNow }
+        if quitConfirmed || local.worker == nil || !protectedAppRunning || Self.systemIsQuitting() { return .terminateNow }
         if ConfirmSheet.isShowing { return .terminateCancel }
         showWindow()
         var confirmed = false
@@ -1017,9 +1060,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     private func startProtection() {
         refresh()
-        guard startBlocker.isEmpty, !selectedURLs.isEmpty, let vpnURL,
+        guard startBlocker.isEmpty, !selectedURLs.isEmpty,
               let ip = AllowList.parse(ipField.stringValue).map({ $0.text }), !ip.isEmpty,
-              let vpn = VPNProcess(app: vpnURL) else {
+              let vpn = noVPN ? VPNProcess.none : vpnURL.flatMap({ VPNProcess(app: $0) }) else {
             let why = startBlocker.isEmpty ? "Не удалось открыть исполняемый файл VPN. Выберите VPN заново." : startBlocker
             sidebar.record("arm_rejected reason=" + (blockerCode.isEmpty ? "vpn_executable_unavailable" : blockerCode))
             localStatus.stringValue = why
@@ -1028,7 +1071,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         }
         ipField.stringValue = ip
         UserDefaults.standard.set(ip, forKey: "AllowedExitIPv4List")
-        sidebar.record("arm_requested apps=[\(selectedURLs.map { $0.path }.joined(separator: ", "))] vpn=[\(vpnURL.path)] stun_udp=\(STUN.endpoint) allowed=[\(ip)] system_proxy=[\(SystemProxy.current().summary)]")
+        sidebar.record("arm_requested apps=[\(selectedURLs.map { $0.path }.joined(separator: ", "))] vpn=[\(noVPN ? "none (ip checks only)" : vpnURL?.path ?? "none")] stun_udp=\(STUN.endpoint) allowed=[\(ip)] system_proxy=[\(SystemProxy.current().summary)]")
         local.start(apps: selectedURLs, vpn: vpn, ip: ip, useSOCKS: false)
     }
 
@@ -1112,8 +1155,11 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             && (rules != nil || fieldEmpty)
         socksButton.isEnabled = choose.isEnabled
         vpnButton.title = "Выбрать VPN…"
-        vpnLabel.stringValue = vpnURL.map { "VPN: " + $0.deletingPathExtension().lastPathComponent } ?? "VPN не выбран"
-        vpnIcon.image = vpnURL.map { Self.icon($0, size: 20) }
+        vpnLabel.stringValue = noVPN ? "VPN-приложение не используется: решает только проверка IP"
+            : vpnURL.map { "VPN: " + $0.deletingPathExtension().lastPathComponent } ?? "VPN не выбран"
+        vpnIcon.image = noVPN ? nil : vpnURL.map { Self.icon($0, size: 20) }
+        vpnButton.isEnabled = vpnButton.isEnabled && !noVPN
+        noVPNButton.isEnabled = choose.isEnabled
         for item in appSwitches { item.isEnabled = appsEditable }
         trayChoose.isEnabled = appsEditable
         appsHint.stringValue = local.worker == nil
@@ -1128,8 +1174,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         if ipField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             blocker = ("Подключите VPN и нажмите «Разрешить» рядом с его IP или страной в настройках.", "empty_allowlist")
         } else if rules == nil { blocker = ("Введите IPv4 или коды стран (например NL) через запятую.", "invalid_allowlist") }
-        else if vpnURL.flatMap({ Bundle(url: $0)?.executableURL }) == nil { blocker = ("Выберите установленное VPN-приложение.", "vpn_missing") }
-        else if let vpnURL, selectedURLs.contains(where: { $0.resolvingSymlinksInPath() == vpnURL.resolvingSymlinksInPath() }) {
+        else if !noVPN && vpnURL.flatMap({ Bundle(url: $0)?.executableURL }) == nil { blocker = ("Выберите установленное VPN-приложение или отметьте «Без VPN-приложения».", "vpn_missing") }
+        else if !noVPN, let vpnURL, selectedURLs.contains(where: { $0.resolvingSymlinksInPath() == vpnURL.resolvingSymlinksInPath() }) {
             blocker = ("Выберите разные приложения для VPN и защиты.", "vpn_equals_target")
         }
         if blocker.hint.isEmpty && selectedURLs.isEmpty { blocker = ("Добавьте защищаемое приложение.", "target_missing") }
@@ -1260,6 +1306,28 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         sidebar.record("allowlist_added address=" + ip)
         lastAllowlist = ipField.stringValue
         refresh()
+    }
+
+    @objc private func saveNoVPN() {
+        UserDefaults.standard.set(noVPN, forKey: "NoVPNApp")
+        sidebar.record("setting_changed no_vpn_app=\(noVPN)")
+        vpnRunningCache = nil
+        restartProtection(reason: "vpn_mode_changed")
+        refresh()
+    }
+
+    /// The background guard died (it should not, but a crash must not leave protection off unnoticed).
+    /// Its processes were already resumed; turn protection back on, at most 3 times in 10 minutes.
+    private func restartAfterFailure() {
+        autoRestarts = autoRestarts.filter { Date().timeIntervalSince($0) < 600 }
+        guard autoRestarts.count < 3 else {
+            sidebar.record("protection_auto_restart skipped=too_many_failures")
+            localStatus.stringValue = "Фоновый процесс защиты несколько раз завершился с ошибкой. Включите защиту вручную и пришлите журнал."
+            return
+        }
+        autoRestarts.append(Date())
+        sidebar.record("protection_auto_restart attempt=\(autoRestarts.count)")
+        startProtection()
     }
 
     @objc private func saveLaunchMode() {

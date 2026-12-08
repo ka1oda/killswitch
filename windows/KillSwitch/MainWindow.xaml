@@ -87,10 +87,10 @@
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource CardTitle}" Text="Какой IP видят сервисы" />
+                                <TextBlock Style="{StaticResource CardTitle}" Text="Какой IP видят приложения" />
                                 <StackPanel x:Name="ServiceRows" />
                                 <TextBlock x:Name="ServiceEmpty" Foreground="{StaticResource Secondary}" TextWrapping="Wrap"
-                                           Text="Появится при включённой защите для Claude, ChatGPT, Codex, Cursor, Perplexity и Windsurf." />
+                                           Text="Выберите приложения для защиты." />
                             </StackPanel>
                         </Border>
                     </Grid>
@@ -133,7 +133,11 @@
 
                     <Border Style="{StaticResource Card}">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Content="Выбрать VPN…" Padding="12,5" VerticalAlignment="Center" Click="ChooseVpn_Click" />
+                            <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button x:Name="ChooseVpnButton" Content="Выбрать VPN…" Padding="12,5" HorizontalAlignment="Right" Click="ChooseVpn_Click" />
+                                <CheckBox x:Name="NoVpnBox" Content="Без VPN-приложения" Margin="0,8,0,0" Click="NoVpn_Click"
+                                          ToolTip="SOCKS5/HTTP-прокси или VPN на роутере: решает только проверка IP" />
+                            </StackPanel>
                             <Image x:Name="VpnIcon" DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,14,0" />
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock x:Name="VpnName" FontSize="15" Text="VPN не выбран" />

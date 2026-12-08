@@ -67,15 +67,25 @@ final class Pauses {
             guard let latest = Instance.inspect(pid), latest.instance == instance else { continue }
             if kill(pid, SIGSTOP) != 0 {
                 let code = errno
+                held.remove(instance)
+                try persist()
                 if code == ESRCH { continue }
+                // One process macOS will not let us stop (e.g. a privileged helper) must not end protection.
                 report("pause_failed pid=\(pid) errno=\(code) exe=[\(instance.executable)]")
-                throw GuardError(message: "pause denied")
+                continue
             }
             stopped.append(label(instance) + (roots.contains(pid) ? "" : "(child)"))
         }
         if !stopped.isEmpty { report("paused count=\(stopped.count) processes=[\(stopped.joined(separator: " "))]") }
     }
 
+    /// Resume attempts per process that could not be confirmed yet.
+    private var attempts: [Instance: Int] = [:]
+
+    /// Resumes everything held. Never throws for a single stubborn process: a process that has exited
+    /// (or became a zombie, so its metadata can no longer be read) is simply forgotten, and one that
+    /// refuses SIGCONT is retried a few times, then dropped with a log line. Before, either case ended
+    /// the guard with "resume incomplete" and turned protection off.
     @discardableResult
     func release() throws -> Int {
         guard !held.isEmpty else { return 0 }
@@ -84,27 +94,28 @@ final class Pauses {
         var pending = Set<Instance>()
         for item in held {
             if let current = Instance.inspect(item.pid) {
-                if current.instance == item {
-                    if kill(item.pid, SIGCONT) == 0 {
-                        if current.stopped { resumed += 1; names.append(label(item)) }
-                    } else {
-                        let code = errno
-                        if code != ESRCH {
-                            report("resume_failed pid=\(item.pid) errno=\(code) exe=[\(item.executable)]")
-                            pending.insert(item)
-                        }
+                guard current.instance == item else { continue } // PID reused: not ours any more
+                if kill(item.pid, SIGCONT) == 0 {
+                    if current.stopped { resumed += 1; names.append(label(item)) }
+                } else if errno != ESRCH {
+                    let code = errno
+                    let tries = (attempts[item] ?? 0) + 1
+                    attempts[item] = tries
+                    if tries < 20 { pending.insert(item) }
+                    if tries == 1 || tries == 20 {
+                        report("resume_failed pid=\(item.pid) errno=\(code) attempt=\(tries) exe=[\(item.executable)]" + (tries == 20 ? " given_up" : ""))
                     }
                 }
-            } else if kill(item.pid, 0) == 0 || errno != ESRCH {
-                report("resume_deferred pid=\(item.pid) reason=metadata_unavailable")
-                // Preserve identity when the process exists but metadata is temporarily unavailable.
-                pending.insert(item)
+            } else if kill(item.pid, 0) == 0 {
+                // Exists but unreadable (zombie, or exiting): wake it anyway — SIGCONT is harmless — and forget it.
+                _ = kill(item.pid, SIGCONT)
+                report("resume_unverified pid=\(item.pid) reason=metadata_unavailable")
             }
         }
+        for item in held where !pending.contains(item) { attempts[item] = nil }
         held = pending
         try persist()
         if resumed > 0 { report("resumed count=\(resumed) processes=[\(names.joined(separator: " "))]") }
-        if !pending.isEmpty { throw GuardError(message: "resume incomplete") }
         return resumed
     }
 }

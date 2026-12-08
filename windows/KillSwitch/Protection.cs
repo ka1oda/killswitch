@@ -57,17 +57,18 @@ public sealed class Protection : IDisposable
     {
         if (Running) return null;
         if (settings.Apps.Count == 0) return "Выберите хотя бы одно приложение на вкладке «Приложения».";
-        if (string.IsNullOrEmpty(settings.Vpn) || !File.Exists(settings.Vpn)) return "Выберите VPN-клиент в настройках.";
+        if (!settings.NoVpn && (string.IsNullOrEmpty(settings.Vpn) || !File.Exists(settings.Vpn)))
+            return "Выберите VPN-клиент в настройках или отметьте «Без VPN-приложения».";
         var rules = AllowList.Parse(settings.AllowList);
         if (rules == null || rules.IsEmpty) return "Укажите разрешённые IP-адреса или страны в настройках.";
 
-        guard.Configure(settings.Apps, settings.Vpn);
+        guard.Configure(settings.Apps, settings.NoVpn ? null : settings.Vpn);
         watchdog = Watchdog.Launch();
         guard.WatchdogPid = watchdog?.Id;
         var services = settings.Apps.Select(AIService.ForApp).OfType<AIService>().ToList();
         var env = new WatchEnvironment
         {
-            VpnRunning = IsVpnRunning,
+            VpnRunning = settings.NoVpn ? () => true : IsVpnRunning,
             NetworkUp = NetworkInterface.GetIsNetworkAvailable,
             Proxy = SystemProxy.Current,
         };
@@ -82,7 +83,7 @@ public sealed class Protection : IDisposable
         var running = watch;
         _ = Task.Run(() => running.RunAsync(token));
         ticker = new Timer(_ => Tick(), null, 0, 250);
-        log.Record($"protection_started apps=[{string.Join("; ", settings.Apps.Select(Path.GetFileName))}] vpn=[{Path.GetFileName(settings.Vpn)}] allow=[{rules.Text}] services=[{string.Join(",", services.Select(s => s.Name))}] watchdog={watchdog?.Id.ToString() ?? "none"}");
+        log.Record($"protection_started apps=[{string.Join("; ", settings.Apps.Select(Path.GetFileName))}] vpn=[{(settings.NoVpn ? "none (ip checks only)" : Path.GetFileName(settings.Vpn))}] allow=[{rules.Text}] services=[{string.Join(",", services.Select(s => s.Name))}] watchdog={watchdog?.Id.ToString() ?? "none"}");
         State = ProtectionState.Checking;
         Changed?.Invoke();
         return null;
@@ -194,6 +195,14 @@ public sealed class Protection : IDisposable
     }
 
     public static int RecoverNow() => Guard.Recover();
+
+    /// <summary>At least one process of a selected app is running (so turning protection off changes something now).</summary>
+    public bool ProtectedAppRunning()
+    {
+        var targets = settings.Apps.Select(AppTarget.For).ToList();
+        if (targets.Count == 0) return false;
+        return Native.Snapshot().Any(p => p.Path != null && targets.Any(t => t.Matches(p.Path)));
+    }
 
     public void Dispose() => Stop("exit");
 }

@@ -80,7 +80,7 @@ Kill Switch lives in the notification area (system tray). Closing the window kee
 ### 3. Setup
 
 1. In **Apps** (Приложения), turn on the apps you want to protect.
-2. In **Settings → Choose VPN…** (Настройки → Выбрать VPN…), select your VPN client (Happ, Hiddify, Clash Verge, v2rayN and others).
+2. In **Settings → Choose VPN…** (Настройки → Выбрать VPN…), select your VPN client (Happ, Hiddify, Clash Verge, v2rayN and others). If you connect through a SOCKS5/HTTP proxy or a VPN on your router instead of a VPN app, tick **Without a VPN app** (Без VPN-приложения): then only the IP checks decide.
 3. Connect the VPN and click **Allow &lt;IP&gt;** (Разрешить &lt;IP&gt;) or **Allow country** (Разрешить страну).
 4. On the main screen, click the switch to **turn protection on**.
 

@@ -15,6 +15,8 @@ public sealed class Settings
 {
     public List<string> Apps { get; set; } = new();
     public string? Vpn { get; set; }
+    /// <summary>No VPN app to watch (SOCKS/HTTP proxy, router VPN): only the IP checks decide.</summary>
+    public bool NoVpn { get; set; }
     public string AllowList { get; set; } = "";
     /// <summary>Optional proxy for the checks when the VPN client works as a local SOCKS/HTTP proxy.</summary>
     public string CheckProxy { get; set; } = "";
