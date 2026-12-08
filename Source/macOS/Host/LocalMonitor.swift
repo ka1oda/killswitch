@@ -11,6 +11,8 @@ final class LocalMonitor {
     private(set) var worker: Process?
     private(set) var recoveryResult = ""
     private(set) var recovering = false
+    /// The guard died and its processes were recovered: the controller may turn protection back on.
+    var onRecoveredAfterFailure: (() -> Void)?
     private(set) var armed = false
     private(set) var stopping = false
     private(set) var message = "Локальная защита выключена."
@@ -47,7 +49,7 @@ final class LocalMonitor {
         let reports = Pipe()
         let errors = Pipe()
         process.executableURL = helperURL
-        process.arguments = ["--vpn", vpn.executable] + apps.map { $0.path }
+        process.arguments = (vpn.executable.isEmpty ? [] : ["--vpn", vpn.executable]) + apps.map { $0.path }
         process.standardInput = commands
         process.standardOutput = reports
         process.standardError = errors
@@ -245,6 +247,11 @@ final class LocalMonitor {
                     } else if process.terminationStatus == 3 {
                         self.recoveryResult = "Контроль работает в другой копии Kill Switch."
                     } else { self.recoveryResult = "Не удалось восстановить все процессы." }
+                }
+                if process.terminationStatus == 0 && afterFailure, let restart = self.onRecoveredAfterFailure {
+                    self.changed()
+                    restart()
+                    return
                 }
                 if process.terminationStatus == 0 && !afterFailure {
                     self.message = "Локальная защита выключена."

@@ -107,6 +107,8 @@ public partial class App : Application
     {
         if (Protection.Running)
         {
+            // Nothing to protect right now: no question, just turn it off.
+            if (!Protection.ProtectedAppRunning()) { Log.Record("protection_off reason=user no_protected_app_running"); Protection.Stop("user"); return; }
             if (!Confirm("Выключить защиту?", "Приложения из списка будут работать без проверки VPN.", "Выключить")) return;
             Protection.Stop("user");
         }
@@ -129,7 +131,7 @@ public partial class App : Application
 
     public void Quit()
     {
-        if (Protection.Running && !Confirm("Выйти из Kill Switch?",
+        if (Protection.Running && Protection.ProtectedAppRunning() && !Confirm("Выйти из Kill Switch?",
                 "Защита выключится: приложения из списка будут работать без проверки VPN, пока Kill Switch снова не запустится.", "Выйти"))
             return;
         quitting = true;

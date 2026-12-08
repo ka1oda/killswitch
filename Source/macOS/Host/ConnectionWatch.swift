@@ -17,6 +17,12 @@ struct VPNProcess {
         free(canonical)
     }
 
+    private init(none: Void) { executable = "" }
+
+    /// No VPN app to watch (a SOCKS/HTTP proxy or a router VPN): only the IP checks decide.
+    static let none = VPNProcess(none: ())
+    var isNone: Bool { executable.isEmpty }
+
     private func instance(_ pid: Int32) -> Instance? {
         var info = proc_bsdinfo()
         let size = Int32(MemoryLayout.size(ofValue: info))
@@ -27,6 +33,7 @@ struct VPNProcess {
     }
 
     mutating func current() -> Instance? {
+        if executable.isEmpty { return Instance(pid: 0, seconds: 0, micros: 0) }
         if let cached, instance(cached.pid) == cached { return cached }
         cached = nil
         let bytes = proc_listpids(UInt32(PROC_UID_ONLY), getuid(), nil, 0)
@@ -342,7 +349,7 @@ final class ConnectionWatch {
                          stun: String? = nil, https: String? = nil, socks: String? = nil,
                          service: String? = nil, ipv6: String? = nil) -> String {
         var fields = "reason=\(reason)"
-        if let pid { fields += " vpn_pid=\(pid)" }
+        if let pid, pid != 0 { fields += " vpn_pid=\(pid)" }
         if let vpnPath { fields += " vpn_executable=[\(vpnPath)]" }
         if let source { fields += " source=\(source)" }
         if let country { fields += " country=\(country)" }
