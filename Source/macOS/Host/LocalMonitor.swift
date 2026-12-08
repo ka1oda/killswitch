@@ -309,6 +309,8 @@ enum PauseHistory {
         case "ipv6_leak": return L("Утечка через IPv6")
         case "country_unknown": return L("Страна не определена")
         case "initializing": return L("Включение защиты")
+        // The permit ran out before a fresh check confirmed the IP (slow or lost answer).
+        case "allowed_ipv4", "allowed_country": return L("Проверка не успела")
         default: return reason
         }
     }

@@ -768,6 +768,17 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
                 continue
             }
             guard let ip = seen.result.ip else {
+                if seen.result.ipv6 != nil, let country = seen.result.country {
+                    // Reached over IPv6 (through the proxy): judge by country, as the protection does.
+                    let ok = rule.map { !$0.countries.isEmpty ? $0.countries.contains(country) : measuredCountry == country }
+                    let value = "IPv6 · " + AllowList.flag(country) + " " + country
+                    switch ok {
+                    case true?: lines.append((service.name, value, L("✓  Разрешён"), SwitchFace.mint))
+                    case false?: lines.append((service.name, value, L("✗  Чужой IP"), .systemRed))
+                    case nil: lines.append((service.name, value, L("?  Страна неизвестна"), .secondaryLabelColor))
+                    }
+                    continue
+                }
                 lines.append((service.name, "—", L("?  Нет ответа"), .secondaryLabelColor))
                 continue
             }
@@ -975,10 +986,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     @objc private func toggleLocal() {
         if local.worker != nil {
-            // No app selected: nothing to protect, no question. Otherwise always ask — a stray click must
-            // not switch protection off.
-            guard !selectedURLs.isEmpty else {
-                sidebar.record("protection_off reason=user no_apps_selected")
+            // Ask only when a protected app is actually running: then a stray click would leave it unprotected.
+            // With none of them open there is nothing to lose — no question.
+            guard protectedAppRunning else {
+                sidebar.record("protection_off reason=user no_protected_app_running")
                 local.stop()
                 return
             }
@@ -1001,6 +1012,17 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         local.stop()
     }
 
+    /// At least one selected app has a running process (so turning protection off changes something now).
+    private var protectedAppRunning: Bool {
+        let bundles = Set(selectedURLs.compactMap { Bundle(url: $0)?.bundleIdentifier })
+        let paths = selectedURLs.map { $0.resolvingSymlinksInPath().path + "/" }
+        return NSWorkspace.shared.runningApplications.contains { app in
+            if let id = app.bundleIdentifier, bundles.contains(id) { return true }
+            guard let url = app.bundleURL?.resolvingSymlinksInPath().path else { return false }
+            return paths.contains { (url + "/").hasPrefix($0) }
+        }
+    }
+
     private var appsEditable: Bool {
         !busy && configurationName == nil && !local.stopping && !local.recovering
     }
@@ -1018,7 +1040,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     // Quit: Cmd+Q, menu bar icon, Dock. Asks only while protection runs; never blocks logout or shutdown.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if quitConfirmed || local.worker == nil || selectedURLs.isEmpty || Self.systemIsQuitting() { return .terminateNow }
+        if quitConfirmed || local.worker == nil || !protectedAppRunning || Self.systemIsQuitting() { return .terminateNow }
         if ConfirmSheet.isShowing { return .terminateCancel }
         showWindow()
         var confirmed = false

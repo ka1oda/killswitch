@@ -259,10 +259,11 @@ public sealed class ConnectionWatch
                         if (country == null && rules.NeedsCountry(result.Ip)) country = await geo.CountryAsync(result.Ip, stop);
                         verdict = rules.Allows(result.Ip, country);
                     }
-                    else if (result.IPv6 != null && country != null && rules.Countries.Count > 0)
+                    else if (result.IPv6 != null && country != null)
                     {
-                        // Reached over IPv6: only a country rule can judge it.
-                        verdict = rules.Countries.Contains(country);
+                        // Reached over IPv6 (a proxy may do that): judge by country — the rule's countries, or the IPv4 exit's.
+                        verdict = rules.Countries.Count > 0 ? rules.Countries.Contains(country)
+                                : exitCountry == null ? null : country == exitCountry;
                     }
                     var seen = $"{service.Name} {host} {result.Detail}";
                     bool changed;

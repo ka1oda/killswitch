@@ -46,6 +46,11 @@ enum StatsPage {
         stack.alignment = .width
         stack.spacing = 12
         stack.edgeInsets = NSEdgeInsets(top: 4, left: 8, bottom: 16, right: 8)
+        // Every block spans the full width (left aligned), like the Windows version.
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -16).isActive = true
+        }
+        hint.alignment = .left
         return stack
     }
 
@@ -93,6 +98,7 @@ enum StatsPage {
         let panel = GlassPanel()
         let heading = NSTextField(labelWithString: title)
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        heading.alignment = .left
         let body = NSStackView(views: [heading] + content)
         body.orientation = .vertical
         body.alignment = .width

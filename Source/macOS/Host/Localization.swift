@@ -115,6 +115,7 @@ enum Lang {
         "Пауз за неделю не было.": "No pauses this week.",
         "Пауз не было.": "No pauses.",
         "Пауз:": "Pauses:",
+        "Проверка не успела": "Check came too late",
         "Перезапустить": "Restart",
         "Перезапустить Kill Switch?": "Restart Kill Switch?",
         "Подключите VPN и нажмите «Разрешить» рядом с его IP или страной в настройках.": "Connect the VPN and click \"Allow\" next to its IP or country in Settings.",
