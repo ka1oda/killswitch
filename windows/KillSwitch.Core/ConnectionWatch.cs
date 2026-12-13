@@ -63,11 +63,13 @@ public sealed class ConnectionWatch
     public event Action<string>? Event;
     public event Action<IPv6Probe, bool?>? IPv6Observed;
 
+    /// <summary>Null until a check confirms IPv6 (also right after a network change): the permit is not renewed.</summary>
     bool? ipv6Verdict;
     string ipv6Seen = "";
     DateTime? ipv6CheckedAt;
     bool ipv6Running;
-    string? exitCountry;
+    /// <summary>Bumped on every network change, so an IPv6 answer about the old route is thrown away.</summary>
+    int ipv6Generation;
 
     public ConnectionWatch(WatchEnvironment env, string allowList, GeoCountry geo, IEnumerable<AIService> services)
     {
@@ -84,7 +86,12 @@ public sealed class ConnectionWatch
         {
             // Old answers from services describe the previous route: ask them again at once.
             foreach (var state in serviceStates.Values) { state.Verdict = null; state.CheckedAt = null; }
+            // That is exactly when IPv6 can start going past the tunnel: the old answer no longer counts.
             ipv6CheckedAt = null;
+            ipv6Verdict = null;
+            ipv6Seen = "not checked yet";
+            ipv6Running = false;
+            ipv6Generation++;
             wake?.Cancel();
         }
     }
@@ -162,20 +169,28 @@ public sealed class ConnectionWatch
 
         string[] mismatched;
         lock (gate) mismatched = serviceStates.Values.Where(s => s.Verdict == false).Select(s => s.Seen).OrderBy(s => s).ToArray();
-        if (fresh && country != null) exitCountry = country;
         var (allow, reason) = Decide(fresh, rules, observed, country, useTrace, mismatched.Length > 0);
-        // IPv6 goes past the VPN: apps would reach the internet over it.
-        bool ipv6Leak;
-        lock (gate) ipv6Leak = ipv6Verdict == false;
-        if (ipv6Leak && allow != false) (allow, reason) = (false, "ipv6_leak");
+        bool? ipv6;
+        string ipv6Text;
+        lock (gate) { ipv6 = env.Live ? ipv6Verdict : true; ipv6Text = ipv6Seen; } // tests with injected probes skip IPv6
+        (allow, reason) = ApplyIPv6(allow, reason, ipv6);
         var detail = $"source={source} ip={observed ?? "none"} country={country ?? "?"}"
                      + (useStun ? $" stun=[{stunResult.Detail}]" : "")
                      + (traced != null ? $" https=[{traced.Detail}]" : "")
                      + (mismatched.Length > 0 ? $" service=[{string.Join("; ", mismatched)}]" : "")
-                     + (ipv6Leak ? $" ipv6=[{ipv6Seen}]" : "");
+                     + (ipv6 != true ? $" ipv6=[{ipv6Text}]" : "");
         VerdictChanged?.Invoke(new Verdict(allow, reason, detail));
         // While allowed, one check per second is enough: the permit lives 6 s.
         return allow == true ? 1000 : allow == null ? 80 : 500;
+    }
+
+    /// <summary>IPv6 going past the VPN pauses at once; IPv6 not confirmed yet (first check, network change,
+    /// country unknown) keeps the permit from being renewed.</summary>
+    public static (bool? Allow, string Reason) ApplyIPv6(bool? allow, string reason, bool? ipv6Verdict)
+    {
+        if (ipv6Verdict == false && allow != false) return (false, "ipv6_leak");
+        if (ipv6Verdict == null && allow == true) return (null, "ipv6_unverified");
+        return (allow, reason);
     }
 
     public static (bool? Allow, string Reason) Decide(bool fresh, AllowList? rules, string? observed, string? country,
@@ -199,11 +214,13 @@ public sealed class ConnectionWatch
     void CheckIPv6IfDue(CancellationToken stop)
     {
         if (!env.Live) return;
+        int generation;
         lock (gate)
         {
-            var interval = ipv6Verdict == false ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(30);
+            var interval = ipv6Verdict == true ? TimeSpan.FromSeconds(10) : TimeSpan.FromSeconds(3);
             if (ipv6Running || (ipv6CheckedAt is { } at && DateTime.UtcNow - at < interval)) return;
             ipv6Running = true;
+            generation = ipv6Generation;
         }
         _ = Task.Run(async () =>
         {
@@ -211,24 +228,25 @@ public sealed class ConnectionWatch
             {
                 var probe = await env.IPv6(stop);
                 if (stop.IsCancellationRequested) return;
-                if (probe.Ip != null && probe.Country == null)
+                if (probe.Ip != null && probe.Country == null && rules is { Countries.Count: > 0 })
                     probe = probe with { Country = await geo.CountryAsync(probe.Ip, stop) };
-                var verdict = LeakChecks.IPv6Verdict(probe, rules, exitCountry);
+                var verdict = LeakChecks.IPv6Verdict(probe, rules);
                 var seen = probe.Detail + (probe.Country != null && !probe.Detail.Contains("loc=") ? " country=" + probe.Country : "");
                 bool changed;
                 lock (gate)
                 {
-                    changed = verdict != ipv6Verdict || (verdict == false && seen != ipv6Seen);
+                    if (generation != ipv6Generation) return; // the network changed meanwhile
+                    changed = verdict != ipv6Verdict || (verdict != true && seen != ipv6Seen);
                     ipv6Verdict = verdict; ipv6Seen = seen; ipv6CheckedAt = DateTime.UtcNow;
                 }
                 if (changed)
                 {
-                    var label = verdict == true ? (probe.Reachable == false ? "closed" : "via_vpn") : verdict == false ? "leak" : "unknown";
-                    Event?.Invoke($"ipv6_check result=[{seen}] exit_country={exitCountry ?? "?"} verdict={label}");
+                    var label = verdict == true ? (probe.Reachable == false ? "closed" : "allowed_country") : verdict == false ? "leak" : "unverified";
+                    Event?.Invoke($"ipv6_check result=[{seen}] verdict={label}");
                 }
                 IPv6Observed?.Invoke(probe, verdict);
             }
-            finally { lock (gate) ipv6Running = false; }
+            finally { lock (gate) if (generation == ipv6Generation) ipv6Running = false; }
         });
     }
 
@@ -259,11 +277,12 @@ public sealed class ConnectionWatch
                         if (country == null && rules.NeedsCountry(result.Ip)) country = await geo.CountryAsync(result.Ip, stop);
                         verdict = rules.Allows(result.Ip, country);
                     }
-                    else if (result.IPv6 != null && country != null)
+                    else if (result.IPv6 != null)
                     {
-                        // Reached over IPv6 (a proxy may do that): judge by country — the rule's countries, or the IPv4 exit's.
-                        verdict = rules.Countries.Count > 0 ? rules.Countries.Contains(country)
-                                : exitCountry == null ? null : country == exitCountry;
+                        // The service sees the app over IPv6: it passes only from an allowed country. A rule of IPv4
+                        // addresses only, or a country that cannot be found, is a mismatch — the service did answer.
+                        if (country == null && rules.Countries.Count > 0) country = await geo.CountryAsync(result.IPv6, stop);
+                        verdict = LeakChecks.AllowsIPv6(rules, country) ?? false;
                     }
                     var seen = $"{service.Name} {host} {result.Detail}";
                     bool changed;

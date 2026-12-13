@@ -142,9 +142,6 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         ipField.toolTip = L("IPv4-адреса и/или двухбуквенные коды стран через запятую, например: 203.0.113.10, NL, DE")
         ipField.delegate = self
         ipField.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        let ipRow = NSStackView(views: [NSTextField(labelWithString: L("Разрешённые IPv4 и страны (например: 203.0.113.10, NL)")), ipField])
-        ipRow.orientation = .vertical
-        ipRow.alignment = .leading
         useCurrent.target = self
         useCurrent.action = #selector(allowMeasuredIP)
         useCurrent.bezelStyle = .rounded
@@ -152,7 +149,6 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         useCountry.action = #selector(allowMeasuredCountry)
         useCountry.bezelStyle = .rounded
         let allowRow = NSStackView(views: [useCurrent, useCountry])
-        ipRow.addArrangedSubview(allowRow)
         vpnButton = NSButton(title: L("Выбрать VPN…"), target: self, action: #selector(selectVPN))
         noVPNButton = NSButton(checkboxWithTitle: L("Без VPN-приложения: проверять только IP (SOCKS5/HTTP-прокси, VPN на роутере)"),
                                target: self, action: #selector(saveNoVPN))
@@ -190,11 +186,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         let vpnRow = NSStackView(views: [vpnIcon, vpnLabel])
         vpnRow.spacing = 8
         vpnRow.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 12)
-        vpnRow.wantsLayer = true
-        vpnRow.layer?.cornerRadius = 8
-        vpnRow.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.034).cgColor
-        vpnRow.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
-        vpnRow.layer?.borderWidth = 0.65
+        GlassPanel.styleRow(vpnRow)
         vpnRow.heightAnchor.constraint(equalToConstant: 30).isActive = true
         toggle = RockerButton(title: "", target: self, action: #selector(toggleLocal))
         toggle.wantsLayer = true
@@ -217,12 +209,23 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         recoveryButton = recover
         let vpnControls = NSStackView(views: [vpnButton, noVPNButton])
         vpnControls.spacing = 14
-        var views: [NSView] = [detail, selection, choose, vpnRow, vpnControls, ipRow, ruleHint, launchRow, languageRow]
-        if provisioned { views += [row, status] }
-        views += [compare, recover, recoveryText]
-        let stack = NSStackView(views: views)
+        // Settings are grouped into the same glass cards as the statistics page.
+        let appsCard = GlassPanel.card(L("Приложения"), [selection, choose], alignment: .leading, spacing: 10)
+        let vpnCard = GlassPanel.card("VPN", [vpnRow, vpnControls], alignment: .leading, spacing: 10)
+        let ruleCard = GlassPanel.card(L("Разрешённые IPv4 и страны (например: 203.0.113.10, NL)"),
+                                       [ipField, allowRow, ruleHint], alignment: .leading, spacing: 10)
+        let startCard = GlassPanel.card(L("Запуск и язык"), [launchRow, languageRow], alignment: .leading, spacing: 10)
+        var tools: [NSView] = []
+        if provisioned { tools += [row, status] }
+        tools += [NSStackView(views: [compare, recover]), recoveryText]
+        let toolsCard = GlassPanel.card(L("Диагностика"), tools, alignment: .leading, spacing: 10)
+        appsCard.fitToWidth(selection)
+        ruleCard.fitToWidth(ruleHint)
+        toolsCard.fitToWidth(recoveryText)
+        if provisioned { toolsCard.fitToWidth(status) }
+        let stack = NSStackView(views: [detail, appsCard, vpnCard, ruleCard, startCard, toolsCard])
         stack.orientation = .vertical
-        stack.alignment = .leading
+        stack.alignment = .width
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
         let view = SettingsDocument()
@@ -237,8 +240,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
             stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -12)])
-        for field in [detail, recoveryText, ruleHint, selection] {
-            field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         ruleHint.textColor = .secondaryLabelColor
         buildDashboard()
@@ -303,7 +306,6 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         }
         if local.worker == nil { local.recover() }
         if provisioned {
-            status.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
             reload()
         }
     }
@@ -632,13 +634,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         }
     }
 
-    /// Same rule as the protection: no IPv6 route is fine; otherwise the IPv6 exit must be in an allowed
-    /// country, or (rule without countries) in the same country as the IPv4 exit.
+    /// Same rule as the protection (`IPDiagnostics.ipv6Verdict`).
     private func ipv6Verdict(_ probe: IPv6Probe) -> Bool? {
-        if probe.reachable == false { return true }
-        guard probe.ip != nil, let country = probe.country else { return nil }
-        if let rule = AllowList.parse(ipField.stringValue), !rule.countries.isEmpty { return rule.countries.contains(country) }
-        return measuredCountry.map { $0 == country }
+        IPDiagnostics.ipv6Verdict(probe, rules: AllowList.parse(ipField.stringValue))
     }
 
     private func liveIPv6(_ probe: IPv6Probe, _ verdict: Bool?) {
@@ -688,6 +686,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             let value = state.probe.reachable == false ? L("нет маршрута") : (state.probe.ip ?? state.probe.country ?? "—")
             if state.probe.reachable == false { lines.append((ipv6Icon, "IPv6", value, L("✓  Закрыт"), SwitchFace.mint)) }
             else if state.verdict == true { lines.append((ipv6Icon, "IPv6", value, L("✓  Через VPN"), SwitchFace.mint)) }
+            else if state.verdict == false, AllowList.parse(ipField.stringValue)?.countries.isEmpty != false {
+                // Rule of IPv4 addresses only: any working IPv6 pauses the apps.
+                lines.append((ipv6Icon, "IPv6", value, L("✗  Открыт"), .systemRed))
+            }
             else if state.verdict == false { lines.append((ipv6Icon, "IPv6", value, L("✗  Мимо VPN"), .systemRed)) }
             else { lines.append((ipv6Icon, "IPv6", value, L("?  Неизвестно"), .secondaryLabelColor)) }
         }
@@ -742,7 +744,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             row.heightAnchor.constraint(equalToConstant: 28).isActive = true
             leakRows.addArrangedSubview(row)
         }
-        leakRows.toolTip = L("Утечка IPv6 ставит приложения на паузу. DNS в другой стране — предупреждение.")
+        leakRows.toolTip = L("Открытый IPv6 ставит приложения на паузу: он должен быть закрыт или выходить в разрешённой стране. DNS в другой стране — предупреждение.")
     }
 
     private func displayServiceRows(rule: AllowList?) {
@@ -771,15 +773,13 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
                 continue
             }
             guard let ip = seen.result.ip else {
-                if seen.result.ipv6 != nil, let country = seen.result.country {
-                    // Reached over IPv6 (through the proxy): judge by country, as the protection does.
-                    let ok = rule.map { !$0.countries.isEmpty ? $0.countries.contains(country) : measuredCountry == country }
-                    let value = seen.result.ipv6 ?? country
-                    switch ok {
-                    case true?: lines.append((service.name, value, L("✓  Разрешён"), SwitchFace.mint))
-                    case false?: lines.append((service.name, value, L("✗  Чужой IP"), .systemRed))
-                    case nil: lines.append((service.name, value, L("?  Страна неизвестна"), .secondaryLabelColor))
-                    }
+                if let v6 = seen.result.ipv6 {
+                    // Reached over IPv6: the same rule as the protection — only an allowed country passes;
+                    // a rule of IPv4 addresses only or an unknown country pauses the apps.
+                    let country = seen.result.country ?? GeoCountry.shared.cached(v6)
+                    let ok = rule?.allowsIPv6(country: country) ?? false
+                    lines.append((service.name, country ?? v6, ok ? L("✓  Разрешён") : L("✗  Чужой IP"),
+                                  ok ? SwitchFace.mint : .systemRed))
                     continue
                 }
                 lines.append((service.name, "—", L("?  Нет ответа"), .secondaryLabelColor))
@@ -1468,7 +1468,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         appsHint.textColor = .secondaryLabelColor
         appsListStack.orientation = .vertical
         appsListStack.alignment = .leading
-        appsListStack.spacing = 2
+        appsListStack.spacing = 12
         let stack = NSStackView(views: [appsHint, searchRow, appsListStack])
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -1506,19 +1506,12 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         let shown = query.isEmpty ? all : all.filter { $0.deletingPathExtension().lastPathComponent.lowercased().contains(query) }
         let ai = shown.filter { AIService.forApp($0) != nil }
         let other = shown.filter { AIService.forApp($0) == nil }
+        // Each section is a glass card with translucent rows, as on the statistics page.
         func section(_ title: String, _ items: [URL]) {
             guard !items.isEmpty else { return }
-            let heading = NSTextField(labelWithString: title)
-            heading.font = .systemFont(ofSize: 13, weight: .semibold)
-            heading.textColor = .secondaryLabelColor
-            appsListStack.addArrangedSubview(heading)
-            appsListStack.setCustomSpacing(6, after: heading)
-            for url in items {
-                let row = appRow(url)
-                appsListStack.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: appsListStack.widthAnchor).isActive = true
-            }
-            if let last = appsListStack.arrangedSubviews.last { appsListStack.setCustomSpacing(16, after: last) }
+            let card = GlassPanel.card(title, items.map { appRow($0) }, spacing: 6)
+            appsListStack.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: appsListStack.widthAnchor).isActive = true
         }
         section(L("ИИ"), ai)
         section(L("Все приложения"), other)
@@ -1529,9 +1522,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
     }
 
     private func appRow(_ url: URL) -> NSView {
-        let icon = NSImageView(image: Self.icon(url, size: 28))
-        icon.widthAnchor.constraint(equalToConstant: 28).isActive = true
-        icon.heightAnchor.constraint(equalToConstant: 28).isActive = true
+        let icon = NSImageView(image: Self.icon(url, size: 24))
+        icon.widthAnchor.constraint(equalToConstant: 24).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 24).isActive = true
         var title = url.deletingPathExtension().lastPathComponent
         if let service = AIService.forApp(url), service.hosts.isEmpty { title += L("  (без проверки сервиса)") }
         let name = NSTextField(labelWithString: title)
@@ -1549,6 +1542,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         row.addView(icon, in: .leading)
         row.addView(name, in: .leading)
         row.addView(switcher, in: .trailing)
+        row.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        GlassPanel.styleRow(row)
         row.translatesAutoresizingMaskIntoConstraints = false
         row.heightAnchor.constraint(equalToConstant: 36).isActive = true
         return row

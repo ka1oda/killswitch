@@ -302,3 +302,43 @@ final class GlassPanel: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 }
+
+/// Shared glass layout for every page (statistics, settings, applications), so they look the same.
+extension GlassPanel {
+    /// A glass card with a title and content. `alignment` is `.width` for full-width rows,
+    /// `.leading` for buttons and checkboxes that keep their own size.
+    static func card(_ title: String, _ content: [NSView],
+                     alignment: NSLayoutConstraint.Attribute = .width, spacing: CGFloat = 7) -> GlassPanel {
+        let panel = GlassPanel()
+        let heading = NSTextField(labelWithString: title)
+        heading.font = .systemFont(ofSize: 13, weight: .semibold)
+        heading.alignment = .left
+        let body = NSStackView(views: [heading] + content)
+        body.orientation = .vertical
+        body.alignment = alignment
+        body.spacing = spacing
+        body.translatesAutoresizingMaskIntoConstraints = false
+        panel.addSubview(body)
+        NSLayoutConstraint.activate([
+            body.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
+            body.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
+            body.topAnchor.constraint(equalTo: panel.topAnchor, constant: 11),
+            body.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -13),
+        ])
+        return panel
+    }
+
+    /// Lets a wrapping label inside a `.leading` card use the card's full width.
+    func fitToWidth(_ label: NSView) {
+        label.widthAnchor.constraint(equalTo: widthAnchor, constant: -28).isActive = true
+    }
+
+    /// The translucent rounded row used inside cards (statistics lines, leak checks, apps).
+    static func styleRow(_ row: NSView) {
+        row.wantsLayer = true
+        row.layer?.cornerRadius = 8
+        row.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.034).cgColor
+        row.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        row.layer?.borderWidth = 0.65
+    }
+}

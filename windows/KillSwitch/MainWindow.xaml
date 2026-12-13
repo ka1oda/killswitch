@@ -97,7 +97,7 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource CardTitle}" Text="{ui:Tr 'Проверки утечек'}" />
                             <StackPanel x:Name="LeakRows" MinHeight="102"
-                                        ToolTip="{ui:Tr 'Утечка IPv6 ставит приложения на паузу. DNS в другой стране — предупреждение.'}" />
+                                        ToolTip="{ui:Tr 'Открытый IPv6 ставит приложения на паузу: он должен быть закрыт или выходить в разрешённой стране. DNS в другой стране — предупреждение.'}" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -114,11 +114,15 @@
                     </DockPanel>
                     <TextBlock x:Name="AppsLoading" Foreground="{StaticResource Secondary}" Text="{ui:Tr 'Ищем установленные приложения…'}" Margin="0,0,0,8" />
                 </StackPanel>
+                <!-- The list sits in the same glass card as the statistics, each app in a translucent row. -->
+                <Border Style="{StaticResource Glass}" Padding="8" Margin="0,0,0,12">
                 <ListBox x:Name="AppsList" BorderThickness="0" Background="Transparent" VirtualizingPanel.IsVirtualizing="True"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <DockPanel Margin="2,4">
+                            <Border CornerRadius="8" BorderThickness="0.65" Padding="8,4" Margin="0,2"
+                                    Background="#09FFFFFF" BorderBrush="#29FFFFFF">
+                            <DockPanel>
                                 <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,6,0" MinWidth="0" />
                                 <Image DockPanel.Dock="Left" Source="{Binding Icon}" Width="28" Height="28" Margin="0,0,12,0" />
                                 <StackPanel VerticalAlignment="Center">
@@ -126,9 +130,11 @@
                                     <TextBlock Text="{Binding Executable}" FontSize="11" Foreground="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                             </DockPanel>
+                            </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
+                </Border>
             </DockPanel>
 
             <!-- Settings -->

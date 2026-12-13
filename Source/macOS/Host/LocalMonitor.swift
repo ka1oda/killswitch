@@ -307,6 +307,7 @@ enum PauseHistory {
         case "ipv4_mismatch", "country_mismatch", "https_ipv4_mismatch", "socks_ipv4_mismatch": return L("Чужой IP или страна")
         case "service_ip_mismatch": return L("Сервис видит чужой IP")
         case "ipv6_leak": return L("Утечка через IPv6")
+        case "ipv6_unverified": return L("IPv6 не проверен")
         case "country_unknown": return L("Страна не определена")
         case "initializing": return L("Включение защиты")
         // The permit ran out before a fresh check confirmed the IP (slow or lost answer).

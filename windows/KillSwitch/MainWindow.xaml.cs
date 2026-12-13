@@ -187,6 +187,7 @@ public partial class MainWindow : Window
         "ipv4_mismatch" or "country_mismatch" => L.T("IP или страна не соответствуют правилам. Ждём, пока VPN вернётся."),
         "service_ip_mismatch" => L.T("Сервис видит адрес вне правил: трафик идёт мимо VPN."),
         "ipv6_leak" => L.T("IPv6 идёт мимо VPN. Отключите IPv6 или включите его поддержку в VPN-клиенте."),
+        "ipv6_unverified" => L.T("Проверяем IPv6…"),
         "invalid_allowlist" => L.T("Правила не заданы. Укажите разрешённые IP или страны в настройках."),
         "probe_pending" or "initializing" => L.T("Проверяем соединение…"),
         _ => L.T("Ждём успешной проверки соединения."),
@@ -297,7 +298,10 @@ public partial class MainWindow : Window
         {
             var value = state.Probe.Reachable == false ? L.T("нет маршрута") : state.Probe.Country ?? state.Probe.Ip ?? "—";
             var (badge, color) = state.Probe.Reachable == false ? (L.T("✓  Закрыт"), Mint)
-                : state.Verdict == true ? (L.T("✓  Через VPN"), Mint) : state.Verdict == false ? (L.T("✗  Мимо VPN"), Red) : (L.T("?  Неизвестно"), Amber);
+                : state.Verdict == true ? (L.T("✓  Через VPN"), Mint)
+                // Rule of IPv4 addresses only: any working IPv6 pauses the apps.
+                : state.Verdict == false && AllowList.Parse(Settings.AllowList) is not { Countries.Count: > 0 } ? (L.T("✗  Открыт"), Red)
+                : state.Verdict == false ? (L.T("✗  Мимо VPN"), Red) : (L.T("?  Неизвестно"), Amber);
             LeakRows.Children.Add(Row(null, "\uE968", "IPv6", value, badge, color));
         }
         // DNS
@@ -325,8 +329,9 @@ public partial class MainWindow : Window
         dnsState = (dns, dnsCountry);
         if (v6Task.Result is { } probe)
         {
-            if (probe.Ip != null && probe.Country == null) probe = probe with { Country = await Protection.Geo.CountryAsync(probe.Ip, CancellationToken.None) };
-            idleIPv6 = (probe, LeakChecks.IPv6Verdict(probe, AllowList.Parse(Settings.AllowList), idleObservation?.Country));
+            if (probe.Ip != null && probe.Country == null && AllowList.Parse(Settings.AllowList) is { Countries.Count: > 0 })
+                probe = probe with { Country = await Protection.Geo.CountryAsync(probe.Ip, CancellationToken.None) };
+            idleIPv6 = (probe, LeakChecks.IPv6Verdict(probe, AllowList.Parse(Settings.AllowList)));
         }
         var line = $"leak_checks ipv6=[{(protecting ? Protection.IPv6?.Probe.Detail : idleIPv6?.Probe.Detail) ?? "-"}] dns=[{dns.Detail} country={dnsCountry ?? "?"}]";
         if (line != lastLeakLog) { lastLeakLog = line; App.Log.Record(line); }
@@ -561,6 +566,7 @@ public partial class MainWindow : Window
         "ipv4_mismatch" or "country_mismatch" => L.T("Чужой IP или страна"),
         "service_ip_mismatch" => L.T("Сервис видит чужой IP"),
         "ipv6_leak" => L.T("Утечка IPv6"),
+        "ipv6_unverified" => L.T("IPv6 не проверен"),
         "probe_pending" => L.T("Смена сети, перепроверка"),
         "initializing" => L.T("Включение защиты"),
         "allowed_ipv4" or "allowed_country" => L.T("Проверка не успела"),
