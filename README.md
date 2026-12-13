@@ -64,7 +64,7 @@ The script downloads the latest release, replaces an older copy and opens Kill S
 **Manual install:**
 
 1. Download `KillSwitch-x.y.z-macos.zip`, unzip it and move **Kill Switch** to the Applications folder.
-2. Kill Switch is free and is not notarized by Apple (notarization requires a paid developer account, $99 per year), so macOS blocks it on first launch. You only need to allow it **once**:
+2. Kill Switch is free and is not notarized by Apple, so macOS blocks it on first launch. You only need to allow it **once**:
    - Open Kill Switch. When the warning appears, click **Done**.
    - Open **System Settings → Privacy & Security**.
    - In the Security section, find the message about Kill Switch, click **Open Anyway** and confirm.
