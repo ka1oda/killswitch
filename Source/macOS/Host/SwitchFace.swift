@@ -325,6 +325,12 @@ extension GlassPanel {
             body.topAnchor.constraint(equalTo: panel.topAnchor, constant: 11),
             body.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -13),
         ])
+        // `.width` alone does not stretch the rows: they kept their own width and slid to the right edge,
+        // title included. Pin every row (and always the title) to the card's full width.
+        let stretched = alignment == .width ? body.arrangedSubviews : [heading]
+        for view in stretched {
+            view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+        }
         return panel
     }
 
