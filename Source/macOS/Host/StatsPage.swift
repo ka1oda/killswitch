@@ -93,25 +93,8 @@ enum StatsPage {
         return label
     }
 
-    /// A glass card with a title and content rows.
     private static func card(_ title: String, _ content: [NSView]) -> NSView {
-        let panel = GlassPanel()
-        let heading = NSTextField(labelWithString: title)
-        heading.font = .systemFont(ofSize: 13, weight: .semibold)
-        heading.alignment = .left
-        let body = NSStackView(views: [heading] + content)
-        body.orientation = .vertical
-        body.alignment = .width
-        body.spacing = 7
-        body.translatesAutoresizingMaskIntoConstraints = false
-        panel.addSubview(body)
-        NSLayoutConstraint.activate([
-            body.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 14),
-            body.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -14),
-            body.topAnchor.constraint(equalTo: panel.topAnchor, constant: 11),
-            body.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -13),
-        ])
-        return panel
+        GlassPanel.card(title, content)
     }
 
     /// One line in the style of «Какой IP видят приложения»: icon, name, value, coloured badge.
@@ -138,11 +121,7 @@ enum StatsPage {
         badge.widthAnchor.constraint(greaterThanOrEqualToConstant: badge.intrinsicContentSize.width + 14).isActive = true
         let line = NSStackView(views: [icon, label, detail, NSView(), badge])
         line.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
-        line.wantsLayer = true
-        line.layer?.cornerRadius = 8
-        line.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.034).cgColor
-        line.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
-        line.layer?.borderWidth = 0.65
+        GlassPanel.styleRow(line)
         line.heightAnchor.constraint(equalToConstant: 28).isActive = true
         return line
     }

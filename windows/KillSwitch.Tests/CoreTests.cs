@@ -185,11 +185,38 @@ public class LeakCheckTests
     {
         var closed = new IPv6Probe(false, null, null, "no route");
         var nl = new IPv6Probe(true, "2001:db8::1", "NL", "");
-        Assert.True(LeakChecks.IPv6Verdict(closed, AllowList.Parse("NL"), null));
-        Assert.True(LeakChecks.IPv6Verdict(nl, AllowList.Parse("NL"), null));
-        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("DE"), null));
-        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10"), "GE"));
-        Assert.Null(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10"), null));
+        var noCountry = new IPv6Probe(true, "2001:db8::1", null, "");
+        var unknown = new IPv6Probe(null, null, null, "unknown");
+        Assert.True(LeakChecks.IPv6Verdict(closed, AllowList.Parse("NL")));
+        Assert.True(LeakChecks.IPv6Verdict(closed, AllowList.Parse("203.0.113.10")));
+        Assert.True(LeakChecks.IPv6Verdict(nl, AllowList.Parse("NL")));
+        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("DE")));
+        // A rule of IPv4 addresses only lets no IPv6 through, whatever its country.
+        Assert.False(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10")));
+        Assert.False(LeakChecks.IPv6Verdict(noCountry, AllowList.Parse("203.0.113.10")));
+        Assert.False(LeakChecks.IPv6Verdict(nl, null));
+        // Not confirmed: never a pass.
+        Assert.Null(LeakChecks.IPv6Verdict(noCountry, AllowList.Parse("NL")));
+        Assert.Null(LeakChecks.IPv6Verdict(unknown, AllowList.Parse("NL")));
+    }
+
+    [Fact]
+    public void IPv6PausesOrHoldsThePermit()
+    {
+        var leak = ConnectionWatch.ApplyIPv6(true, "allowed_ipv4", false);
+        Assert.False(leak.Allow);
+        Assert.Equal("ipv6_leak", leak.Reason);
+        var unverified = ConnectionWatch.ApplyIPv6(true, "allowed_ipv4", null);
+        Assert.Null(unverified.Allow);
+        Assert.Equal("ipv6_unverified", unverified.Reason);
+        var fine = ConnectionWatch.ApplyIPv6(true, "allowed_ipv4", true);
+        Assert.True(fine.Allow);
+        Assert.Equal("allowed_ipv4", fine.Reason);
+        var mismatch = ConnectionWatch.ApplyIPv6(false, "ipv4_mismatch", null);
+        Assert.False(mismatch.Allow);
+        Assert.Equal("ipv4_mismatch", mismatch.Reason);
+        Assert.False(LeakChecks.AllowsIPv6(AllowList.Parse("203.0.113.10")!, "NL"));
+        Assert.Null(LeakChecks.AllowsIPv6(AllowList.Parse("NL")!, null));
     }
 
     [Theory]

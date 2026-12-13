@@ -19,10 +19,10 @@ public static class Trace
     /// Null: let .NET read the Windows proxy settings itself (or go direct).</summary>
     public static Func<Uri?>? Proxy { get; set; }
 
-    static HttpClient NewClient(TimeSpan timeout)
+    static HttpClient NewClient(TimeSpan timeout, bool direct = false)
     {
-        var handler = new HttpClientHandler { UseProxy = true, AllowAutoRedirect = false, UseCookies = false };
-        if (Proxy?.Invoke() is { } proxy) handler.Proxy = new WebProxy(proxy);
+        var handler = new HttpClientHandler { UseProxy = !direct, AllowAutoRedirect = false, UseCookies = false };
+        if (!direct && Proxy?.Invoke() is { } proxy) handler.Proxy = new WebProxy(proxy);
         var client = new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
         client.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("KillSwitch/" + (typeof(Trace).Assembly.GetName().Version?.ToString(3) ?? "0"));
@@ -51,12 +51,14 @@ public static class Trace
         catch (Exception error) { return new(null, null, "error " + error.GetType().Name); }
     }
 
-    /// <summary>Plain GET for the leak checks. Closed: the address family has no route at all.</summary>
-    public static async Task<(string? Text, bool Closed, string Error)> GetTextAsync(Uri url, TimeSpan timeout, CancellationToken token)
+    /// <summary>Plain GET for the leak checks. Closed: the address family has no route at all.
+    /// <paramref name="direct"/>: past the system proxy, the way programs that ignore the proxy go.</summary>
+    public static async Task<(string? Text, bool Closed, string Error)> GetTextAsync(Uri url, TimeSpan timeout, CancellationToken token,
+                                                                                    bool direct = false)
     {
         try
         {
-            using var client = NewClient(timeout);
+            using var client = NewClient(timeout, direct);
             using var reply = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
             if (reply.StatusCode != HttpStatusCode.OK) return (null, false, "HTTP " + (int)reply.StatusCode);
             var bytes = await reply.Content.ReadAsByteArrayAsync(token);

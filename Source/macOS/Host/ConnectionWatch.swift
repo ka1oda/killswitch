@@ -81,14 +81,14 @@ final class ConnectionWatch {
     var services: [AIService] = []
     /// Every fresh check, for the main screen: STUN IPv4 and its country, HTTPS trace when it ran.
     var observed: (_ stun: String?, _ stunCountry: String?, _ trace: TraceResult?) -> Void = { _, _, _ in }
-    /// IPv6 leak check (every 30 s, every 5 s while leaking): result and verdict (nil — unknown).
+    /// IPv6 leak check: every 10 s while IPv6 is fine, every 3 s otherwise, and at once after a network
+    /// or VPN change. Result and verdict (nil — not confirmed).
     var ipv6Observed: (_ probe: IPv6Probe, _ verdict: Bool?) -> Void = { _, _ in }
+    /// `nil` until a check confirms IPv6 (also right after a network change): the permit is not renewed.
     private var ipv6Verdict: Bool?
     private var ipv6CheckedAt: ContinuousClock.Instant?
     private var ipv6Task: Task<Void, Never>?
     private var ipv6Seen = ""
-    /// Country of the current IPv4 exit, for comparing the IPv6 exit with it.
-    private var exitCountry: String?
     /// Every service check: what the AI service itself sees.
     var serviceObserved: (_ name: String, _ host: String, _ result: TraceResult) -> Void = { _, _, _ in }
     private struct ServiceState {
@@ -150,6 +150,13 @@ final class ConnectionWatch {
     private func recheck() {
         checks?.cancel()
         checks = nil
+        // The network or the VPN changed: that is exactly when IPv6 can start going past the tunnel.
+        // The old IPv6 answer no longer counts; check again at once.
+        ipv6Task?.cancel()
+        ipv6Task = nil
+        ipv6CheckedAt = nil
+        ipv6Verdict = nil
+        ipv6Seen = "not checked yet"
         guard networkUp else { verdict(false, ConnectionWatch.describe("network_unavailable", allowed: ip)); return }
         guard let selected = instance else { verdict(false, ConnectionWatch.describe("vpn_process_unavailable", allowed: ip, vpnPath: vpn.executable)); return }
         verdict(false, ConnectionWatch.describe("probe_pending", allowed: ip, pid: selected.pid))
@@ -205,7 +212,6 @@ final class ConnectionWatch {
                     country = await GeoCountry.shared.country(for: observed)
                     guard !Task.isCancelled else { return }
                 }
-                if let observed, let known = country ?? GeoCountry.shared.cached(observed) { exitCountry = known }
                 if fresh {
                     self.observed(stun, stun.flatMap { country ?? GeoCountry.shared.cached($0) }, results.2)
                 }
@@ -242,12 +248,16 @@ final class ConnectionWatch {
                 if ipv6Verdict == false && decision != false {
                     decision = false
                     reason = "ipv6_leak"
+                } else if live && ipv6Verdict == nil && decision == true {
+                    // IPv6 not confirmed yet (first check, network change, country unknown): don't renew the permit.
+                    decision = nil
+                    reason = "ipv6_unverified"
                 }
                 verdict(decision, ConnectionWatch.describe(reason, allowed: ip, pid: selected.pid, source: source,
                                                            country: country, stun: useStun ? results.0 : nil,
                                                            https: results.2?.detail, socks: results.1,
                                                            service: mismatched.isEmpty ? nil : mismatched.joined(separator: "; "),
-                                                           ipv6: ipv6Verdict == false ? ipv6Seen : nil))
+                                                           ipv6: ipv6Verdict != true ? ipv6Seen : nil))
                 // Leave room for the next probes inside the guard lease (6 s; about two missed checks are tolerated).
                 // While allowed, one check per second is enough: the permit lives 6 s, and the clear
                 // signals (VPN closed, network lost) are caught at once by separate watchers.
@@ -270,7 +280,7 @@ final class ConnectionWatch {
 
     private func checkIPv6IfDue() {
         guard live, ipv6Task == nil else { return }
-        let interval: Duration = ipv6Verdict == false ? .seconds(5) : .seconds(30)
+        let interval: Duration = ipv6Verdict == true ? .seconds(10) : .seconds(3)
         if let last = ipv6CheckedAt, last.duration(to: .now) < interval { return }
         ipv6Task = Task { await self.checkIPv6() }
     }
@@ -279,30 +289,22 @@ final class ConnectionWatch {
         let probe = await IPDiagnostics.ipv6Trace(timeout: 4)
         guard !Task.isCancelled else { return }
         var country = probe.country
-        if let ip = probe.ip, country == nil { country = await GeoCountry.shared.country(for: ip) }
-        guard !Task.isCancelled else { return }
-        let seenVerdict: Bool?
-        if probe.reachable == false {
-            seenVerdict = true
-        } else if probe.ip == nil {
-            seenVerdict = nil
-        } else if let rules, !rules.countries.isEmpty {
-            seenVerdict = country.map { rules.countries.contains($0) }
-        } else if let country, let exitCountry {
-            seenVerdict = country == exitCountry
-        } else {
-            seenVerdict = nil
+        if let ip = probe.ip, country == nil, rules?.countries.isEmpty == false {
+            country = await GeoCountry.shared.country(for: ip)
         }
+        guard !Task.isCancelled else { return }
+        let checked = IPv6Probe(reachable: probe.reachable, ip: probe.ip, country: country, detail: probe.detail)
+        let seenVerdict = IPDiagnostics.ipv6Verdict(checked, rules: rules)
         let seen = probe.detail + (country.map { " country=" + $0 } ?? "")
-        if seenVerdict != ipv6Verdict || (seenVerdict == false && seen != ipv6Seen) {
-            let label = seenVerdict == true ? (probe.reachable == false ? "closed" : "via_vpn") : (seenVerdict == false ? "leak" : "unknown")
-            event("ipv6_check result=[\(seen)] exit_country=\(exitCountry ?? "?") verdict=\(label)")
+        if seenVerdict != ipv6Verdict || (seenVerdict != true && seen != ipv6Seen) {
+            let label = seenVerdict == true ? (probe.reachable == false ? "closed" : "allowed_country") : (seenVerdict == false ? "leak" : "unverified")
+            event("ipv6_check result=[\(seen)] verdict=\(label)")
         }
         ipv6Verdict = seenVerdict
         ipv6Seen = seen
         ipv6CheckedAt = .now
         ipv6Task = nil
-        ipv6Observed(IPv6Probe(reachable: probe.reachable, ip: probe.ip, country: country, detail: probe.detail), seenVerdict)
+        ipv6Observed(checked, seenVerdict)
     }
 
     private func checkServiceIfDue() {
@@ -324,14 +326,17 @@ final class ConnectionWatch {
         var country = found.result.country
         if let ip = found.result.ip, country == nil, rules.needsCountry(for: ip) {
             country = await GeoCountry.shared.country(for: ip)
+        } else if found.result.ip == nil, let v6 = found.result.ipv6, country == nil, !rules.countries.isEmpty {
+            country = await GeoCountry.shared.country(for: v6)
         }
         guard !Task.isCancelled, var state = serviceStates[service.name] else { return }
         if let ip = found.result.ip, let country { GeoCountry.shared.remember(ip, country) }
         // No answer from the service is not a reason to pause: only a wrong address is.
         var seenVerdict = found.result.ip.flatMap { rules.allows(ip: $0, country: country) }
-        // Reached over IPv6 (a proxy may do that): judge by country — the rule's countries, or the IPv4 exit's.
-        if found.result.ip == nil, found.result.ipv6 != nil, let country {
-            seenVerdict = !rules.countries.isEmpty ? rules.countries.contains(country) : exitCountry.map { $0 == country }
+        // The service sees the app over IPv6: it passes only from an allowed country. A rule of IPv4
+        // addresses only, or a country that cannot be found, is a mismatch — the service did answer.
+        if found.result.ip == nil, found.result.ipv6 != nil {
+            seenVerdict = rules.allowsIPv6(country: country) ?? false
         }
         let seen = "\(service.name) \(found.host) [\(found.result.detail)]"
         serviceObserved(service.name, found.host,
