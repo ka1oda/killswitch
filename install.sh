@@ -9,20 +9,47 @@
 set -eu
 repo="ka1oda/killswitch"
 
-[ "$(uname -s)" = Darwin ] || { echo "Kill Switch: this installer is for macOS." >&2; exit 1; }
+fail() { echo "Kill Switch: $*" >&2; exit 1; }
+# Retries cover a VPN that drops a connection now and then.
+fetch() { curl -fsSL --connect-timeout 15 --retry 3 --retry-delay 2 "$@"; }
+
+[ "$(uname -s)" = Darwin ] || fail "this installer is for macOS."
 
 echo "Kill Switch: looking for the latest release…"
-url=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest" \
-      | grep -o '"browser_download_url": *"[^"]*-macos\.zip"' | head -n 1 | sed 's/.*"\(https[^"]*\)"$/\1/')
-[ -n "$url" ] || { echo "Kill Switch: could not find the macOS download on https://github.com/$repo/releases" >&2; exit 1; }
+# The latest tag comes from the release page redirect, not from api.github.com: the API allows only
+# 60 anonymous requests an hour per IP address, and behind a VPN that address is shared with many people.
+tag=$(fetch -o /dev/null -w '%{url_effective}' "https://github.com/$repo/releases/latest" 2>/dev/null \
+      | sed -n 's|.*/releases/tag/\(v[0-9][0-9.]*\)$|\1|p') || tag=""
+if [ -n "$tag" ]; then
+    version=${tag#v}
+    url="https://github.com/$repo/releases/download/$tag/KillSwitch-$version-macos.zip"
+else
+    # Fallback: the API.
+    url=$(fetch "https://api.github.com/repos/$repo/releases/latest" 2>/dev/null \
+          | grep -o '"browser_download_url": *"[^"]*-macos\.zip"' | head -n 1 | sed 's/.*"\(https[^"]*\)"$/\1/') || url=""
+    [ -n "$url" ] || fail "could not reach GitHub. Check the internet connection or VPN and try again, or download manually: https://github.com/$repo/releases/latest"
+    tag=$(echo "$url" | sed -n 's|.*/releases/download/\([^/]*\)/.*|\1|p')
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-echo "Kill Switch: downloading $(basename "$url")"
-curl -fL --progress-bar "$url" -o "$work/KillSwitch.zip"
-ditto -x -k "$work/KillSwitch.zip" "$work/unzipped"
+name=$(basename "$url")
+echo "Kill Switch: downloading $name"
+curl -fL --connect-timeout 15 --retry 3 --retry-delay 2 --progress-bar "$url" -o "$work/$name" \
+    || fail "the download failed. Try again, or download manually: https://github.com/$repo/releases/latest"
+
+# Check the file against the release's SHA256.txt when it is available.
+if [ -n "$tag" ] && fetch "https://github.com/$repo/releases/download/$tag/SHA256.txt" -o "$work/SHA256.txt" 2>/dev/null; then
+    expected=$(grep " $name\$" "$work/SHA256.txt" | awk '{print $1}')
+    actual=$(shasum -a 256 "$work/$name" | awk '{print $1}')
+    if [ -n "$expected" ] && [ "$expected" != "$actual" ]; then
+        fail "the downloaded file is damaged (checksum mismatch). Try again."
+    fi
+fi
+
+ditto -x -k "$work/$name" "$work/unzipped" || fail "could not unpack $name. Try again."
 app=$(find "$work/unzipped" -maxdepth 2 -name '*.app' -type d | head -n 1)
-[ -n "$app" ] || { echo "Kill Switch: the download does not contain the app." >&2; exit 1; }
+[ -n "$app" ] || fail "the download does not contain the app."
 
 # Quit a running copy. The background guard resumes every paused app when the window process exits.
 if pgrep -x KillSwitch >/dev/null 2>&1; then
@@ -39,10 +66,10 @@ dest="/Applications"
 [ -w "$dest" ] || dest="$HOME/Applications"
 mkdir -p "$dest"
 for old in "$dest"/KillSwitch*.app "$dest/Kill Switch.app"; do
-    [ -e "$old" ] && rm -rf "$old"
+    [ -e "$old" ] && { rm -rf "$old" 2>/dev/null || fail "could not remove the old copy: $old. Delete it in Finder and run the command again."; }
 done
 ditto "$app" "$dest/KillSwitch.app"
 xattr -cr "$dest/KillSwitch.app" 2>/dev/null || true
 
-echo "Kill Switch: installed to $dest/KillSwitch.app"
+echo "Kill Switch: installed $tag to $dest/KillSwitch.app"
 open "$dest/KillSwitch.app"
