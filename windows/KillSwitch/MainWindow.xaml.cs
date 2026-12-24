@@ -153,7 +153,8 @@ public partial class MainWindow : Window
         };
         Power.Show(color, turn);
         StatusTitle.Text = title;
-        StatusTitle.Foreground = Protection.State == ProtectionState.On ? new SolidColorBrush(Mint) : Brushes.White;
+        StatusTitle.Foreground = Protection.State == ProtectionState.On ? new SolidColorBrush(Mint)
+            : Protection.State == ProtectionState.Paused ? new SolidColorBrush(Amber) : Brushes.White;
         StatusDetail.Text = detail;
         VpnLine.Text = Settings.NoVpn ? L.T("VPN-приложение не используется: решает проверка IP")
             : string.IsNullOrEmpty(Settings.Vpn) ? L.T("VPN не выбран") : "VPN: " + InstalledApps.DisplayName(Settings.Vpn);
@@ -300,7 +301,8 @@ public partial class MainWindow : Window
             var (badge, color) = state.Probe.Reachable == false ? (L.T("✓  Закрыт"), Mint)
                 : state.Verdict == true ? (L.T("✓  Через VPN"), Mint)
                 // Rule of IPv4 addresses only: any working IPv6 pauses the apps.
-                : state.Verdict == false && AllowList.Parse(Settings.AllowList) is not { Countries.Count: > 0 } ? (L.T("✗  Открыт"), Red)
+                : state.Verdict == false && AllowList.Parse(Settings.AllowList) is not { Countries.Count: > 0 }
+                  && !SystemProxy.Current().Enabled ? (L.T("✗  Открыт"), Red)
                 : state.Verdict == false ? (L.T("✗  Мимо VPN"), Red) : (L.T("?  Неизвестно"), Amber);
             LeakRows.Children.Add(Row(null, "\uE968", "IPv6", value, badge, color));
         }
@@ -329,9 +331,10 @@ public partial class MainWindow : Window
         dnsState = (dns, dnsCountry);
         if (v6Task.Result is { } probe)
         {
-            if (probe.Ip != null && probe.Country == null && AllowList.Parse(Settings.AllowList) is { Countries.Count: > 0 })
+            if (probe.Ip != null && probe.Country == null)
                 probe = probe with { Country = await Protection.Geo.CountryAsync(probe.Ip, CancellationToken.None) };
-            idleIPv6 = (probe, LeakChecks.IPv6Verdict(probe, AllowList.Parse(Settings.AllowList)));
+            idleIPv6 = (probe, LeakChecks.IPv6Verdict(probe, AllowList.Parse(Settings.AllowList),
+                                                      SystemProxy.Current().Enabled, idleObservation?.Country));
         }
         var line = $"leak_checks ipv6=[{(protecting ? Protection.IPv6?.Probe.Detail : idleIPv6?.Probe.Detail) ?? "-"}] dns=[{dns.Detail} country={dnsCountry ?? "?"}]";
         if (line != lastLeakLog) { lastLeakLog = line; App.Log.Record(line); }

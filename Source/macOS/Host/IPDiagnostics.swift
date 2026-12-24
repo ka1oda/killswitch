@@ -248,13 +248,20 @@ struct AllowList: Equatable, Sendable {
 
     func needsCountry(for ip: String) -> Bool { !ips.contains(ip) && !countries.isEmpty }
 
-    /// IPv6 exit under this rule. The rule lists IPv4 addresses and countries, so an IPv6 exit can only
-    /// pass by country. A rule of addresses only lets no IPv6 through: if it works, it is a leak.
-    /// `nil`: the country is needed but unknown — not a pass either.
-    func allowsIPv6(country: String?) -> Bool? {
-        guard !countries.isEmpty else { return false }
-        guard let country else { return nil }
-        return countries.contains(country)
+    /// IPv6 exit under this rule. The rule lists IPv4 addresses and countries, so an IPv6 exit passes by country:
+    /// - countries in the rule: the IPv6 exit must be in one of them;
+    /// - addresses only, through a proxy (Happ, v2ray and the like): the proxy server goes out over IPv6
+    ///   itself, so its IPv6 exit must be in the same country as the IPv4 exit;
+    /// - addresses only, without a proxy: a working IPv6 is not the tunnel's address — a leak.
+    /// `nil`: a country is needed but unknown — not a pass either.
+    func allowsIPv6(country: String?, viaProxy: Bool, exitCountry: String?) -> Bool? {
+        if !countries.isEmpty {
+            guard let country else { return nil }
+            return countries.contains(country)
+        }
+        guard viaProxy else { return false }
+        guard let country, let exitCountry else { return nil }
+        return country == exitCountry
     }
 
     static func flag(_ code: String) -> String {
@@ -393,20 +400,19 @@ extension IPDiagnostics {
     }
 
     /// One IPv6 rule for the protection and the main screen (fail closed):
-    /// no IPv6 route → `true`; IPv6 works → it must exit in an allowed country (`allowsIPv6`);
-    /// anything that cannot be confirmed → `nil`, which never counts as a pass.
-    static func ipv6Verdict(_ probe: IPv6Probe, rules: AllowList?) -> Bool? {
+    /// no IPv6 route → `true`; IPv6 works → `allowsIPv6`; anything that cannot be confirmed → `nil`,
+    /// which never counts as a pass.
+    static func ipv6Verdict(_ probe: IPv6Probe, rules: AllowList?, viaProxy: Bool, exitCountry: String?) -> Bool? {
         if probe.reachable == false { return true }
         guard probe.ip != nil else { return nil }
         guard let rules, !rules.isEmpty else { return false }
-        return rules.allowsIPv6(country: probe.country)
+        return rules.allowsIPv6(country: probe.country, viaProxy: viaProxy, exitCountry: exitCountry)
     }
 
     /// Requests an IPv6-only address. No route → IPv6 is closed; an answer → the IPv6 exit and its country.
-    /// Always direct, past the system proxy: in proxy mode the apps' own helpers (a terminal, Claude Code,
-    /// extensions) often ignore the proxy, so a direct IPv6 route is a leak even when the proxy is fine.
+    /// Goes the way the apps go: through the system proxy when there is one, otherwise direct.
     /// A timeout counts as closed: a VPN that drops IPv6 lets nothing out over it.
-    static func ipv6Trace(timeout: TimeInterval) async -> IPv6Probe {
+    static func ipv6Trace(timeout: TimeInterval, direct: Bool = false) async -> IPv6Probe {
         let closedCodes = [NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet,
                            NSURLErrorCannotFindHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed]
         var failures: [String] = []
@@ -418,7 +424,7 @@ extension IPDiagnostics {
             config.timeoutIntervalForRequest = timeout
             config.timeoutIntervalForResource = timeout
             config.waitsForConnectivity = false
-            config.connectionProxyDictionary = [:]
+            if direct { config.connectionProxyDictionary = [:] }
             let session = URLSession(configuration: config)
             defer { session.invalidateAndCancel() }
             do {

@@ -89,6 +89,9 @@ final class ConnectionWatch {
     private var ipv6CheckedAt: ContinuousClock.Instant?
     private var ipv6Task: Task<Void, Never>?
     private var ipv6Seen = ""
+    /// The IPv4 exit and its country: in proxy mode with a rule of addresses only, the IPv6 exit is compared with it.
+    private var exitIPv4: String?
+    private var exitCountry: String?
     /// Every service check: what the AI service itself sees.
     var serviceObserved: (_ name: String, _ host: String, _ result: TraceResult) -> Void = { _, _, _ in }
     private struct ServiceState {
@@ -157,6 +160,8 @@ final class ConnectionWatch {
         ipv6CheckedAt = nil
         ipv6Verdict = nil
         ipv6Seen = "not checked yet"
+        exitIPv4 = nil
+        exitCountry = nil
         guard networkUp else { verdict(false, ConnectionWatch.describe("network_unavailable", allowed: ip)); return }
         guard let selected = instance else { verdict(false, ConnectionWatch.describe("vpn_process_unavailable", allowed: ip, vpnPath: vpn.executable)); return }
         verdict(false, ConnectionWatch.describe("probe_pending", allowed: ip, pid: selected.pid))
@@ -214,6 +219,10 @@ final class ConnectionWatch {
                 }
                 if fresh {
                     self.observed(stun, stun.flatMap { country ?? GeoCountry.shared.cached($0) }, results.2)
+                }
+                if fresh, let observed {
+                    if observed != exitIPv4 { exitIPv4 = observed; exitCountry = nil }
+                    if let known = country ?? GeoCountry.shared.cached(observed) { exitCountry = known }
                 }
                 let socksOK = results.1.map { IPDiagnostics.validIP($0) != nil } ?? true
                 var decision: Bool?
@@ -286,25 +295,35 @@ final class ConnectionWatch {
     }
 
     private func checkIPv6() async {
-        let probe = await IPDiagnostics.ipv6Trace(timeout: 4)
+        let viaProxy = SystemProxy.current().enabled
+        let probe = await IPDiagnostics.ipv6Trace(timeout: 4, direct: !viaProxy)
         guard !Task.isCancelled else { return }
         var country = probe.country
-        if let ip = probe.ip, country == nil, rules?.countries.isEmpty == false {
+        let byExit = viaProxy && rules?.countries.isEmpty == true
+        if let ip = probe.ip, country == nil, rules?.countries.isEmpty == false || byExit {
             country = await GeoCountry.shared.country(for: ip)
         }
+        if probe.ip != nil, byExit { await lookUpExitCountry() }
         guard !Task.isCancelled else { return }
         let checked = IPv6Probe(reachable: probe.reachable, ip: probe.ip, country: country, detail: probe.detail)
-        let seenVerdict = IPDiagnostics.ipv6Verdict(checked, rules: rules)
+        let seenVerdict = IPDiagnostics.ipv6Verdict(checked, rules: rules, viaProxy: viaProxy, exitCountry: exitCountry)
         let seen = probe.detail + (country.map { " country=" + $0 } ?? "")
         if seenVerdict != ipv6Verdict || (seenVerdict != true && seen != ipv6Seen) {
             let label = seenVerdict == true ? (probe.reachable == false ? "closed" : "allowed_country") : (seenVerdict == false ? "leak" : "unverified")
-            event("ipv6_check result=[\(seen)] verdict=\(label)")
+            event("ipv6_check route=\(viaProxy ? "proxy" : "direct") result=[\(seen)] exit_country=\(exitCountry ?? "?") verdict=\(label)")
         }
         ipv6Verdict = seenVerdict
         ipv6Seen = seen
         ipv6CheckedAt = .now
         ipv6Task = nil
         ipv6Observed(checked, seenVerdict)
+    }
+
+    /// Country of the current IPv4 exit, looked up when the main check did not need it.
+    private func lookUpExitCountry() async {
+        guard exitCountry == nil, let ipv4 = exitIPv4 else { return }
+        let found = await GeoCountry.shared.country(for: ipv4)
+        if exitIPv4 == ipv4, exitCountry == nil { exitCountry = found }
     }
 
     private func checkServiceIfDue() {
@@ -326,17 +345,18 @@ final class ConnectionWatch {
         var country = found.result.country
         if let ip = found.result.ip, country == nil, rules.needsCountry(for: ip) {
             country = await GeoCountry.shared.country(for: ip)
-        } else if found.result.ip == nil, let v6 = found.result.ipv6, country == nil, !rules.countries.isEmpty {
-            country = await GeoCountry.shared.country(for: v6)
+        } else if found.result.ip == nil, let v6 = found.result.ipv6 {
+            if country == nil, !rules.countries.isEmpty || proxyMode == true { country = await GeoCountry.shared.country(for: v6) }
+            if proxyMode == true, rules.countries.isEmpty { await lookUpExitCountry() }
         }
         guard !Task.isCancelled, var state = serviceStates[service.name] else { return }
         if let ip = found.result.ip, let country { GeoCountry.shared.remember(ip, country) }
         // No answer from the service is not a reason to pause: only a wrong address is.
         var seenVerdict = found.result.ip.flatMap { rules.allows(ip: $0, country: country) }
-        // The service sees the app over IPv6: it passes only from an allowed country. A rule of IPv4
-        // addresses only, or a country that cannot be found, is a mismatch — the service did answer.
+        // The service sees the app over IPv6 (a proxy server that goes out over IPv6): the IPv6 rule decides;
+        // a country that cannot be found is a mismatch — the service did answer.
         if found.result.ip == nil, found.result.ipv6 != nil {
-            seenVerdict = rules.allowsIPv6(country: country) ?? false
+            seenVerdict = rules.allowsIPv6(country: country, viaProxy: proxyMode == true, exitCountry: exitCountry) ?? false
         }
         let seen = "\(service.name) \(found.host) [\(found.result.detail)]"
         serviceObserved(service.name, found.host,
