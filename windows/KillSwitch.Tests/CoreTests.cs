@@ -220,7 +220,7 @@ public class LeakCheckTests
         Assert.True(LeakChecks.AllowsIPv6(AllowList.Parse("203.0.113.10")!, "NL", true, "NL"));
         Assert.False(LeakChecks.AllowsIPv6(AllowList.Parse("203.0.113.10")!, "RU", true, "NL"));
         Assert.Null(LeakChecks.AllowsIPv6(AllowList.Parse("203.0.113.10")!, "NL", true, null));
-        Assert.True(LeakChecks.IPv6Verdict(nl, AllowList.Parse("203.0.113.10"), true, "NL"));
+        Assert.True(LeakChecks.IPv6Verdict(new IPv6Probe(true, "2001:db8::1", "NL", ""), AllowList.Parse("203.0.113.10"), true, "NL"));
         Assert.Null(LeakChecks.AllowsIPv6(AllowList.Parse("NL")!, null, false, null));
     }
 
