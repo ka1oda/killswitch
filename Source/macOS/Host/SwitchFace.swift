@@ -26,6 +26,8 @@ final class RockerButton: NSButton {
 
     private var frameIndex = 0
     private var position: SwitchPosition?
+    /// Protection is on but the apps are paused: the symbol turns orange like the "Apps paused" title.
+    private var paused = false
     private var color = NSColor.systemOrange
     private var timer: Timer?
     private var appearanceObserver: NSObjectProtocol?
@@ -41,7 +43,7 @@ final class RockerButton: NSButton {
         NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
     }
 
-    func display(_ newPosition: SwitchPosition) {
+    func display(_ newPosition: SwitchPosition, paused newPaused: Bool = false) {
         if appearanceObserver == nil {
             appearanceObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
@@ -49,9 +51,11 @@ final class RockerButton: NSButton {
                     MainActor.assumeIsolated { self?.restartTimer() }
                 }
         }
-        guard position != newPosition else { return }
+        guard position != newPosition || paused != newPaused else { return }
         position = newPosition
+        paused = newPaused
         switch newPosition {
+        case _ where newPaused: color = .systemOrange
         case .on: color = SwitchFace.mint
         case .off: color = NSColor(srgbRed: 1, green: 0.43, blue: 0.43, alpha: 1)
         case .checking: color = NSColor(srgbRed: 1, green: 0.71, blue: 0.27, alpha: 1)
@@ -69,7 +73,7 @@ final class RockerButton: NSButton {
         // window costs nothing.
         guard let window, position != nil, window.occlusionState.contains(.visible),
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        let turn: TimeInterval = position == .checking ? 2.5 : (position == .on ? 5 : 8)
+        let turn: TimeInterval = position == .checking || paused ? 2.5 : (position == .on ? 5 : 8)
         let tick = Timer(timeInterval: turn / 64, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 // Another tab is open: the button is hidden, nothing to animate.

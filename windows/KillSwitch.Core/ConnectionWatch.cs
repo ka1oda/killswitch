@@ -70,6 +70,8 @@ public sealed class ConnectionWatch
     bool ipv6Running;
     /// <summary>Bumped on every network change, so an IPv6 answer about the old route is thrown away.</summary>
     int ipv6Generation;
+    /// <summary>The IPv4 exit and its country: in proxy mode with a rule of addresses only, the IPv6 exit is compared with it.</summary>
+    string? exitIPv4, exitCountry;
 
     public ConnectionWatch(WatchEnvironment env, string allowList, GeoCountry geo, IEnumerable<AIService> services)
     {
@@ -92,6 +94,7 @@ public sealed class ConnectionWatch
             ipv6Seen = "not checked yet";
             ipv6Running = false;
             ipv6Generation++;
+            exitIPv4 = null; exitCountry = null;
             wake?.Cancel();
         }
     }
@@ -163,6 +166,12 @@ public sealed class ConnectionWatch
             country = await geo.CountryAsync(observed, stop);
             if (stop.IsCancellationRequested) return 0;
         }
+        if (fresh && observed != null)
+            lock (gate)
+            {
+                if (observed != exitIPv4) { exitIPv4 = observed; exitCountry = null; }
+                exitCountry = country ?? geo.Cached(observed) ?? exitCountry;
+            }
         if (fresh)
             Observed?.Invoke(new Observation(stun, stun != null ? country ?? geo.Cached(stun) : null, stunResult.Millis,
                                              traced, observed, country ?? (observed != null ? geo.Cached(observed) : null), source, proxy.Enabled));
@@ -222,15 +231,18 @@ public sealed class ConnectionWatch
             ipv6Running = true;
             generation = ipv6Generation;
         }
+        var viaProxy = env.Proxy().Enabled;
         _ = Task.Run(async () =>
         {
             try
             {
                 var probe = await env.IPv6(stop);
                 if (stop.IsCancellationRequested) return;
-                if (probe.Ip != null && probe.Country == null && rules is { Countries.Count: > 0 })
+                var byExit = viaProxy && rules is { Countries.Count: 0 };
+                if (probe.Ip != null && probe.Country == null && (rules is { Countries.Count: > 0 } || byExit))
                     probe = probe with { Country = await geo.CountryAsync(probe.Ip, stop) };
-                var verdict = LeakChecks.IPv6Verdict(probe, rules);
+                var exit = probe.Ip != null && byExit ? await ExitCountryAsync(stop) : null;
+                var verdict = LeakChecks.IPv6Verdict(probe, rules, viaProxy, exit);
                 var seen = probe.Detail + (probe.Country != null && !probe.Detail.Contains("loc=") ? " country=" + probe.Country : "");
                 bool changed;
                 lock (gate)
@@ -242,12 +254,23 @@ public sealed class ConnectionWatch
                 if (changed)
                 {
                     var label = verdict == true ? (probe.Reachable == false ? "closed" : "allowed_country") : verdict == false ? "leak" : "unverified";
-                    Event?.Invoke($"ipv6_check result=[{seen}] verdict={label}");
+                    Event?.Invoke($"ipv6_check route={(viaProxy ? "proxy" : "direct")} result=[{seen}] exit_country={exit ?? "?"} verdict={label}");
                 }
                 IPv6Observed?.Invoke(probe, verdict);
             }
             finally { lock (gate) if (generation == ipv6Generation) ipv6Running = false; }
         });
+    }
+
+    /// <summary>Country of the current IPv4 exit, looked up when the main check did not need it.</summary>
+    async Task<string?> ExitCountryAsync(CancellationToken stop)
+    {
+        string? ip, known;
+        lock (gate) { ip = exitIPv4; known = exitCountry; }
+        if (known != null || ip == null) return known;
+        var found = await geo.CountryAsync(ip, stop);
+        lock (gate) if (exitIPv4 == ip) exitCountry ??= found;
+        return found;
     }
 
     void CheckServicesIfDue(CancellationToken stop)
@@ -279,10 +302,13 @@ public sealed class ConnectionWatch
                     }
                     else if (result.IPv6 != null)
                     {
-                        // The service sees the app over IPv6: it passes only from an allowed country. A rule of IPv4
-                        // addresses only, or a country that cannot be found, is a mismatch — the service did answer.
-                        if (country == null && rules.Countries.Count > 0) country = await geo.CountryAsync(result.IPv6, stop);
-                        verdict = LeakChecks.AllowsIPv6(rules, country) ?? false;
+                        // The service sees the app over IPv6 (a proxy server that goes out over IPv6): the IPv6 rule
+                        // decides; a country that cannot be found is a mismatch — the service did answer.
+                        var viaProxy = env.Proxy().Enabled;
+                        var byExit = viaProxy && rules.Countries.Count == 0;
+                        if (country == null && (rules.Countries.Count > 0 || byExit)) country = await geo.CountryAsync(result.IPv6, stop);
+                        var exit = byExit ? await ExitCountryAsync(stop) : null;
+                        verdict = LeakChecks.AllowsIPv6(rules, country, viaProxy, exit) ?? false;
                     }
                     var seen = $"{service.Name} {host} {result.Detail}";
                     bool changed;

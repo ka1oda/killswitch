@@ -612,7 +612,7 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
         Task { @MainActor [weak self] in
             async let dnsProbe = IPDiagnostics.dnsResolver()
             var ipv6: IPv6Probe?
-            if !protecting { ipv6 = await IPDiagnostics.ipv6Trace(timeout: 5) }
+            if !protecting { ipv6 = await IPDiagnostics.ipv6Trace(timeout: 5, direct: !SystemProxy.current().enabled) }
             let dns = await dnsProbe
             var dnsCountry: String?
             if let resolver = dns.resolver, !dns.viaTunnel { dnsCountry = await GeoCountry.shared.country(for: resolver) }
@@ -636,7 +636,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
 
     /// Same rule as the protection (`IPDiagnostics.ipv6Verdict`).
     private func ipv6Verdict(_ probe: IPv6Probe) -> Bool? {
-        IPDiagnostics.ipv6Verdict(probe, rules: AllowList.parse(ipField.stringValue))
+        IPDiagnostics.ipv6Verdict(probe, rules: AllowList.parse(ipField.stringValue),
+                                  viaProxy: SystemProxy.current().enabled, exitCountry: measuredCountry)
     }
 
     private func liveIPv6(_ probe: IPv6Probe, _ verdict: Bool?) {
@@ -686,8 +687,9 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             let value = state.probe.reachable == false ? L("нет маршрута") : (state.probe.ip ?? state.probe.country ?? "—")
             if state.probe.reachable == false { lines.append((ipv6Icon, "IPv6", value, L("✓  Закрыт"), SwitchFace.mint)) }
             else if state.verdict == true { lines.append((ipv6Icon, "IPv6", value, L("✓  Через VPN"), SwitchFace.mint)) }
-            else if state.verdict == false, AllowList.parse(ipField.stringValue)?.countries.isEmpty != false {
-                // Rule of IPv4 addresses only: any working IPv6 pauses the apps.
+            else if state.verdict == false, AllowList.parse(ipField.stringValue)?.countries.isEmpty != false,
+                    !SystemProxy.current().enabled {
+                // Rule of IPv4 addresses only, no proxy: any working IPv6 pauses the apps.
                 lines.append((ipv6Icon, "IPv6", value, L("✗  Открыт"), .systemRed))
             }
             else if state.verdict == false { lines.append((ipv6Icon, "IPv6", value, L("✗  Мимо VPN"), .systemRed)) }
@@ -777,7 +779,8 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
                     // Reached over IPv6: the same rule as the protection — only an allowed country passes;
                     // a rule of IPv4 addresses only or an unknown country pauses the apps.
                     let country = seen.result.country ?? GeoCountry.shared.cached(v6)
-                    let ok = rule?.allowsIPv6(country: country) ?? false
+                    let ok = rule?.allowsIPv6(country: country, viaProxy: SystemProxy.current().enabled,
+                                              exitCountry: measuredCountry) ?? false
                     lines.append((service.name, country ?? v6, ok ? L("✓  Разрешён") : L("✗  Чужой IP"),
                                   ok ? SwitchFace.mint : .systemRed))
                     continue
@@ -1228,10 +1231,10 @@ final class Controller: NSObject, NSTextFieldDelegate, NSApplicationDelegate, @p
             trayStatus.title = local.message.components(separatedBy: "\n")[0]
             tray.button?.image = local.armed ? onIcon : checkingIcon
         } else if !provisioned { trayStatus.title = L("Локальная защита выключена") }
-        toggle.display(local.armed ? .on : (local.worker != nil ? .checking : .off))
+        let paused = local.stateSummary == "on, processes_paused"
+        toggle.display(local.armed ? .on : (local.worker != nil ? .checking : .off), paused: paused)
         toggle.setAccessibilityLabel(command)
         toggle.toolTip = command
-        let paused = local.stateSummary == "on, processes_paused"
         actionLabel.stringValue = paused ? L("Приложения на паузе") : local.armed ? L("Защита включена") :
             local.worker != nil ? L("Проверяем соединение") : L("Защита выключена")
         let tint: NSColor = paused ? .systemOrange : local.armed ? SwitchFace.mint : .secondaryLabelColor

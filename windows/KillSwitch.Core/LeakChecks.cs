@@ -19,15 +19,14 @@ public static class LeakChecks
         new("https://ipv6.icanhazip.com/"),
     };
 
-    /// <summary>Always direct, past the system proxy: in proxy mode the apps' own helpers (a terminal,
-    /// Claude Code, extensions) often ignore the proxy, so a direct IPv6 route is a leak even when the proxy
-    /// is fine. A timeout counts as closed: a VPN that drops IPv6 lets nothing out over it.</summary>
+    /// <summary>Goes the way the apps go: through the proxy when there is one (Happ, v2ray in proxy mode),
+    /// otherwise direct. A timeout counts as closed: a VPN that drops IPv6 lets nothing out over it.</summary>
     public static async Task<IPv6Probe> IPv6Async(TimeSpan timeout, CancellationToken token)
     {
         var failures = new List<string>();
         foreach (var url in IPv6Targets)
         {
-            var (text, closed, error) = await Trace.GetTextAsync(url, timeout, token, direct: true);
+            var (text, closed, error) = await Trace.GetTextAsync(url, timeout, token);
             if (closed || error == "timeout") return new IPv6Probe(false, null, null, "no IPv6 route (" + error + ")");
             if (text == null) { failures.Add(url.Host + ": " + error); continue; }
             var probe = ParseIPv6(text, url.AbsolutePath.Contains("trace"));
@@ -53,24 +52,26 @@ public static class LeakChecks
     }
 
     /// <summary>One IPv6 rule for the protection and the main screen (fail closed): no IPv6 route — true;
-    /// IPv6 works — it must exit in an allowed country (<see cref="AllowsIPv6"/>); anything that cannot be
-    /// confirmed — null, which never counts as a pass.</summary>
-    public static bool? IPv6Verdict(IPv6Probe probe, AllowList? rules)
+    /// IPv6 works — <see cref="AllowsIPv6"/>; anything that cannot be confirmed — null, which never counts as a pass.</summary>
+    public static bool? IPv6Verdict(IPv6Probe probe, AllowList? rules, bool viaProxy, string? exitCountry)
     {
         if (probe.Reachable == false) return true;
         if (probe.Ip == null) return null;
         if (rules == null || rules.IsEmpty) return false;
-        return AllowsIPv6(rules, probe.Country);
+        return AllowsIPv6(rules, probe.Country, viaProxy, exitCountry);
     }
 
-    /// <summary>The rule lists IPv4 addresses and countries, so an IPv6 exit can only pass by country.
-    /// A rule of addresses only lets no IPv6 through: if it works, it is a leak. Null: the country is
-    /// needed but unknown — not a pass either.</summary>
-    public static bool? AllowsIPv6(AllowList rules, string? country)
+    /// <summary>The rule lists IPv4 addresses and countries, so an IPv6 exit passes by country:
+    /// countries in the rule — the IPv6 exit must be in one of them; addresses only, through a proxy (Happ,
+    /// v2ray) — the proxy server goes out over IPv6 itself, so its IPv6 exit must be in the IPv4 exit's
+    /// country; addresses only, without a proxy — a working IPv6 is not the tunnel's address, a leak.
+    /// Null: a country is needed but unknown — not a pass either.</summary>
+    public static bool? AllowsIPv6(AllowList rules, string? country, bool viaProxy, string? exitCountry)
     {
-        if (rules.Countries.Count == 0) return false;
-        if (country == null) return null;
-        return rules.Countries.Contains(country);
+        if (rules.Countries.Count > 0) return country == null ? null : rules.Countries.Contains(country);
+        if (!viaProxy) return false;
+        if (country == null || exitCountry == null) return null;
+        return country == exitCountry;
     }
 
     /// <summary>whoami.akamai.net resolves to the address of the resolver that asked Akamai: the DNS server
